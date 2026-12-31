@@ -13,6 +13,8 @@ export function sseData(line: string): string | null {
   return payload.length > 0 ? payload : null
 }
 
+const MAX_SSE_BUFFER_CHARS = 4 * 1024 * 1024
+
 /**
  * Read an SSE response body and hand every `data:` payload to `onData`.
  * Tolerates `\r\n` from proxies and a trailing event without a blank line.
@@ -26,15 +28,20 @@ export async function readSseStream(
   const decoder = new TextDecoder()
   let buffer = ''
   const drain = (text: string): void => {
+    const lines: string[] = []
     for (const line of text.split('\n')) {
       const data = sseData(line)
-      if (data !== null) onData(data)
+      if (data !== null) lines.push(data)
     }
+    if (lines.length > 0) onData(lines.join('\n'))
   }
   for (;;) {
     const { done, value } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
+    if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+      throw new Error('SSE event exceeded maximum buffer size')
+    }
     const eventSeparator = /\r?\n\r?\n/
     let separator = eventSeparator.exec(buffer)
     while (separator) {

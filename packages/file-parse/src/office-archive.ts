@@ -6,7 +6,7 @@ const MAX_OFFICE_ARCHIVE_ENTRIES = 10_000
 const MAX_OFFICE_ENTRY_BYTES = 16 * 1024 * 1024
 const MAX_OFFICE_ARCHIVE_BYTES = 64 * 1024 * 1024
 
-type OfficeFormat = 'pptx' | 'xlsx'
+type OfficeFormat = 'docx' | 'pptx' | 'xlsx'
 // JSZip hides lazy compressed bytes in its runtime object; Node zlib lets us stop at actual byte limits.
 type ZipEntryData = {
   compressedContent: Uint8Array

@@ -1,4 +1,4 @@
-import { PDFDict, PDFDocument, PDFHexString, PDFName } from 'pdf-lib'
+import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from 'pdf-lib'
 import type { PDFRef } from 'pdf-lib'
 
 /**
@@ -31,14 +31,27 @@ function countOpen(children: OutlineNodeInput[] | undefined): number {
   return children.reduce((sum, child) => sum + 1 + countOpen(child.children), 0)
 }
 
+function pruneNodes(nodes: OutlineNodeInput[], pageCount: number): OutlineNodeInput[] {
+  const out: OutlineNodeInput[] = []
+  for (const node of nodes) {
+    const valid =
+      Boolean(node.uri) ||
+      (Number.isInteger(node.pageIndex) && node.pageIndex >= 0 && node.pageIndex < pageCount)
+    if (!valid) continue
+    out.push({
+      ...node,
+      children: node.children ? pruneNodes(node.children, pageCount) : undefined,
+    })
+  }
+  return out
+}
+
 /**
  * Write the outline tree. Returns the number of top-level entries written — zero means nothing
  * valid was given, and the caller should remove the /Outlines entry instead of pointing at junk.
  */
 function writeOutlineTree(pdfDoc: PDFDocument, roots: OutlineNodeInput[]): number {
-  const usable = roots.filter(
-    (root) => Boolean(root.uri) || (root.pageIndex >= 0 && root.pageIndex < pdfDoc.getPageCount()),
-  )
+  const usable = pruneNodes(roots, pdfDoc.getPageCount())
   if (usable.length === 0) return 0
   const ctx = pdfDoc.context
   const outlinesRef = ctx.register(
@@ -55,15 +68,12 @@ function writeOutlineTree(pdfDoc: PDFDocument, roots: OutlineNodeInput[]): numbe
         Title: PDFHexString.fromText(node.title),
         Parent: parentRef,
         ...(node.uri
-          ? { A: { S: 'URI', URI: node.uri, Type: 'Action' } }
+          ? { A: { S: 'URI', URI: PDFString.of(node.uri), Type: 'Action' } }
           : { Dest: [pdfDoc.getPage(node.pageIndex).ref, PDFName.of('Fit')] }),
       }),
     )
     const dict = ctx.lookup(ref, PDFDict)
-    const kids = (node.children ?? []).filter(
-      (child) =>
-        Boolean(child.uri) || (child.pageIndex >= 0 && child.pageIndex < pdfDoc.getPageCount()),
-    )
+    const kids = node.children ?? []
     if (kids.length > 0) {
       const refs = kids.map((kid) => writeNode(kid, ref))
       dict.set(PDFName.of('First'), refs[0]!)

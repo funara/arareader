@@ -24,9 +24,15 @@ const blockedAddresses = (() => {
   list.addAddress('::', 'ipv6')
   list.addAddress('::1', 'ipv6')
   list.addSubnet('::', 96, 'ipv6')
+  list.addSubnet('::ffff:0:0:0', 96, 'ipv6')
   list.addSubnet('64:ff9b::', 96, 'ipv6')
+  list.addSubnet('64:ff9b:1::', 48, 'ipv6')
+  list.addSubnet('100::', 64, 'ipv6')
+  list.addSubnet('2001::', 32, 'ipv6')
+  list.addSubnet('2002::', 16, 'ipv6')
   list.addSubnet('fc00::', 7, 'ipv6')
   list.addSubnet('fe80::', 10, 'ipv6')
+  list.addSubnet('fec0::', 10, 'ipv6')
   list.addSubnet('ff00::', 8, 'ipv6')
   return list
 })()
@@ -46,7 +52,10 @@ async function resolveSafe(
   } catch {
     throw new Error('Private or unsafe network hosts are not accessible')
   }
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  const host = url.hostname
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '')
+    .toLowerCase()
   if (
     !['http:', 'https:'].includes(url.protocol) ||
     url.username ||

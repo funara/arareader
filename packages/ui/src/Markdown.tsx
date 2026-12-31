@@ -53,14 +53,14 @@ function renderInline(text: string, onJumpTarget?: (target: string) => void): Re
             </button>,
           )
         } else {
-          const isSafe = /^(?:https?:\/\/|mailto:|#|\/)/i.test(rawHref)
+          const isSafe = !rawHref.startsWith('//') && /^(?:https?:\/\/|mailto:|#|\/)/i.test(rawHref)
           if (isSafe) {
+            const isAnchor = rawHref.startsWith('#')
             out.push(
               <a
                 key={key++}
                 href={rawHref}
-                target="_blank"
-                rel="noopener noreferrer"
+                {...(isAnchor ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
                 className="ai-link"
               >
                 {label}
@@ -274,10 +274,20 @@ function splitTrailingProse(body: string): { body: string; trailing?: string } {
 
 const MAX_BLOCKS = 2_000
 
+function normalizeGluedHeadings(text: string): string {
+  // Never split `#` comments inside fenced code blocks.
+  return text
+    .split(/(```[\s\S]*?(?:```|$))/g)
+    .map((segment, index) =>
+      index % 2 === 1 ? segment : segment.replace(/([^\n])\s+(#{1,6}\s+)/g, '$1\n\n$2'),
+    )
+    .join('')
+}
+
 export function parseBlocks(text: string): MdBlock[] {
   const blocks: MdBlock[] = []
   // Normalize glued heading delimiters like "... ### 5.1" where newlines were omitted
-  const normalizedText = text.replace(/([^\n])\s+(#{1,6}\s+)/g, '$1\n\n$2')
+  const normalizedText = normalizeGluedHeadings(text)
   const lines = normalizedText.split('\n')
   let i = 0
   let runningOlIndex = 0

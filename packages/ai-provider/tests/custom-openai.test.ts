@@ -133,6 +133,23 @@ describe('custom provider SSE chunk absorption', () => {
     expect(last.toolCalls[0].inputError).toBeUndefined()
     expect(last.toolCalls[0].input).toEqual({})
   })
+
+  it('emits 0-arg tool calls cleanly on finish_reason=tool_calls without marking truncated', () => {
+    const state = emptyState()
+    absorbOpenAiChunk(state, {
+      choices: [
+        {
+          delta: {
+            tool_calls: [{ index: 0, id: 'c0', function: { name: 'get_outline', arguments: '' } }],
+          },
+        },
+      ],
+    })
+    const last = absorbOpenAiChunk(state, {
+      choices: [{ delta: {}, finish_reason: 'tool_calls' }],
+    })
+    expect(last.toolCalls).toEqual([{ id: 'c0', name: 'get_outline', input: {} }])
+  })
 })
 
 describe('custom provider settings', () => {

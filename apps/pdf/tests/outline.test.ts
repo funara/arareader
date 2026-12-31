@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString } from 'pdf-lib'
 import type { PDFObject } from 'pdf-lib'
 import { applyOutline, type OutlineNodeInput } from '../src/main/outline-writer'
 
@@ -114,8 +114,8 @@ describe('applyOutline', () => {
     expect(ara.has(PDFName.of('Dest'))).toBe(false)
     const action = ara.lookupMaybe(PDFName.of('A'), PDFDict)!
     expect(action.lookup(PDFName.of('S'), PDFName).decodeText()).toBe('URI')
-    // ctx.obj turns a literal string into a PDFName, so the uri is read back as a name too
-    expect(action.lookup(PDFName.of('URI'), PDFName).decodeText()).toBe('https://example.com')
+    // ISO 32000-1 Table 206 requires /URI to be a PDFString, not a PDFName
+    expect(action.lookup(PDFName.of('URI'), PDFString).decodeText()).toBe('https://example.com')
     // The next entry is untouched and still a real destination
     const docEntry = doc.context.lookup(ara.get(PDFName.of('Next'))!, PDFDict)
     expect(docEntry.lookupMaybe(PDFName.of('Dest'), PDFArray)).toBeDefined()
@@ -171,5 +171,8 @@ describe('applyOutline', () => {
     const good = doc.context.lookup(keep.get(PDFName.of('First'))!, PDFDict)
     expect(good.get(PDFName.of('Prev'))).toBeUndefined()
     expect(good.get(PDFName.of('Next'))).toBeUndefined()
+    // /Count must exclude pruned out-of-range descendants
+    expect(String(root.get(PDFName.of('Count')))).toBe('2')
+    expect(String(keep.get(PDFName.of('Count')))).toBe('1')
   })
 })

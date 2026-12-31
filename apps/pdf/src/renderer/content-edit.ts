@@ -129,6 +129,7 @@ export function parsePdfFontName(rawName: string | undefined): string | undefine
 }
 
 const embeddedFontCache = new WeakMap<object, Map<string, Promise<string | undefined>>>()
+const embeddedFontBytesCache = new WeakMap<object, Uint8Array>()
 const STANDARD_LOADED_NAMES = new Set([
   'Helvetica',
   'Times',
@@ -160,18 +161,24 @@ function ensureEmbeddedFontFace(
     embeddedFontCache.set(fontObj, byVariant)
   }
 
+  // Keep a local copy before pdf.js data is cleared so sibling weight/style variants can still load.
+  if (fontObj.data && fontObj.data.byteLength > 0 && !embeddedFontBytesCache.has(fontObj)) {
+    embeddedFontBytesCache.set(fontObj, new Uint8Array(fontObj.data))
+    fontObj.clearData?.()
+  }
+
   // If upright normal weight, pdf.js already bound `loadedName` with { weight: 'normal', style: 'normal' }
   if (!bold && !italic) {
-    fontObj.clearData?.()
     const resolved = Promise.resolve(loadedName)
     byVariant.set(variantKey, resolved)
     return resolved
   }
-  if (!fontObj.data || fontObj.data.byteLength === 0) return Promise.resolve(undefined)
+  const cachedBytes = embeddedFontBytesCache.get(fontObj)
+  if (!cachedBytes || cachedBytes.byteLength === 0) return Promise.resolve(undefined)
 
-  // Register a weight/style-tagged alias so Chromium does not faux-bold an already-bold embedded face
-  const alias = `ara-pdf-${loadedName}`
-  const bytes = new Uint8Array(fontObj.data)
+  // Register a weight/style-tagged alias so Chromium does not faux-bold or collide across variants
+  const alias = `ara-pdf-${loadedName}-${bold ? '700' : '400'}-${italic ? 'i' : 'n'}`
+  const bytes = new Uint8Array(cachedBytes)
   const pending = (async () => {
     try {
       const face = new FontFace(alias, bytes, {
@@ -183,8 +190,6 @@ function ensureEmbeddedFontFace(
       return alias
     } catch {
       return undefined
-    } finally {
-      fontObj.clearData?.()
     }
   })()
   byVariant.set(variantKey, pending)

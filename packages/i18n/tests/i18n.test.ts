@@ -48,9 +48,17 @@ describe('normalizeLang', () => {
   it('maps everything else (and missing) to en', () => {
     expect(normalizeLang('en-US')).toBe('en')
     expect(normalizeLang('sv-SE')).toBe('en')
+    expect(normalizeLang('est')).toBe('en')
+    expect(normalizeLang('kok')).toBe('en')
+    expect(normalizeLang('hil')).toBe('en')
+    expect(normalizeLang('jam')).toBe('en')
     expect(normalizeLang('')).toBe('en')
     expect(normalizeLang(undefined)).toBe('en')
     expect(normalizeLang(null)).toBe('en')
+  })
+
+  it('format ignores inherited Object.prototype keys', () => {
+    expect(format('Hello {toString} {name}', { name: 'ARA' })).toBe('Hello {toString} ARA')
   })
 })
 

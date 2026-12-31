@@ -78,10 +78,30 @@ function cleanStr(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-/** OpenAI-compatible roots must be http(s) URLs (the regex only pre-filters; validity comes from the protocol check in custom.ts). */
+/** OpenAI-compatible roots must be clean http(s) URLs with no credentials, query, or fragment. */
 export function sanitizeCustomBaseUrl(raw: unknown): string {
   const value = cleanStr(raw).replace(/\/+$/, '')
-  return /^https?:\/\/\S+$/.test(value) ? value : ''
+  if (!value) return ''
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    return ''
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return ''
+  if (!parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    return ''
+  }
+  return value
+}
+
+/** True iff both strings parse as URLs with the exact same origin (scheme + host + port). */
+export function sameUrlOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin === new URL(b).origin
+  } catch {
+    return false
+  }
 }
 
 export function defaultAiSettings(): AiSettings {
@@ -148,18 +168,32 @@ export function redactAiSettings(settings: AiSettings): AiSettings {
  * per provider, so clearing the Gemini key never wipes the custom one.
  */
 export function mergeAiSettings(stored: AiSettings, incoming: Partial<AiSettings>): AiSettings {
-  const merged = resolveAiSettings(incoming, defaultAiSettings())
+  const merged = resolveAiSettings(incoming, stored)
+  const hasGoogle = incoming.providers?.google !== undefined
+  const hasCustom = incoming.providers?.custom !== undefined
+  const incomingGoogle = incoming.providers?.google
+  const incomingCustom = incoming.providers?.custom
+  const storedCustomBase = sanitizeCustomBaseUrl(stored.providers.custom.baseUrl)
+  const nextCustomBase = hasCustom ? (merged.providers.custom.baseUrl ?? '') : storedCustomBase
+  const keepStoredCustomKey =
+    nextCustomBase === '' || !storedCustomBase || sameUrlOrigin(nextCustomBase, storedCustomBase)
+
   return {
-    provider: merged.provider,
+    provider: incoming.provider !== undefined ? merged.provider : stored.provider,
     providers: {
       google: {
-        model: merged.providers.google.model,
-        apiKey: merged.providers.google.apiKey || stored.providers.google.apiKey || '',
+        model: hasGoogle ? merged.providers.google.model : stored.providers.google.model,
+        apiKey: incomingGoogle?.clearApiKey
+          ? ''
+          : merged.providers.google.apiKey || stored.providers.google.apiKey || '',
       },
       custom: {
-        model: merged.providers.custom.model,
-        baseUrl: merged.providers.custom.baseUrl ?? '',
-        apiKey: merged.providers.custom.apiKey || stored.providers.custom.apiKey || '',
+        model: hasCustom ? merged.providers.custom.model : stored.providers.custom.model,
+        baseUrl: nextCustomBase,
+        apiKey: incomingCustom?.clearApiKey
+          ? ''
+          : merged.providers.custom.apiKey ||
+            (keepStoredCustomKey ? (stored.providers.custom.apiKey ?? '') : ''),
       },
     },
   }

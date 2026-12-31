@@ -1,15 +1,17 @@
 /**
- * Dependency license gate: every production npm dependency must
- * carry a license from the permissive allowlist, so a copyleft dependency
- * cannot slip into a release. Reads license fields from package-lock.json
- * (no install needed); the Rust sidecar equivalent is cargo-deny
- * (apps/sheets/native/xlsx-engine/deny.toml).
+ * Dependency license gate: every shipped npm dependency (both non-dev
+ * dependencies in package-lock.json and runtime packages reachable from
+ * apps/desktop/src, apps/pdf/src, and packages/<pkg>/src, plus Electron itself)
+ * must carry a license from the permissive allowlist, so a copyleft dependency
+ * cannot slip into a release.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { builtinModules } from 'node:module'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const BUILTIN = new Set(builtinModules)
 
 const ALLOWED = new Set([
   'MIT',
@@ -32,7 +34,7 @@ const ALLOWED = new Set([
 /** Packages whose published package.json lacks a license field; license
  * verified manually against the LICENSE file shipped in the package. */
 const EXCEPTIONS = {
-  '@univerjs/telemetry': 'Apache-2.0',
+  'qrcode-generator': 'MIT',
 }
 
 /** Minimal SPDX expression check: OR passes if any branch is allowed,
@@ -79,14 +81,88 @@ function isAllowed(expr) {
 }
 
 const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'))
+
+const SRC_DIRS = [
+  'apps/desktop/src',
+  'apps/pdf/src',
+  ...readdirSync(join(ROOT, 'packages'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `packages/${entry.name}/src`),
+]
+const CODE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs)$/
+const SKIP_DIR = /^(node_modules|out|dist|release|tests|__tests__|target)$/
+const SPECIFIER = /(?<![.\w])(?:from|import|require)\s*\(?\s*['"]([^'"\n]+)['"]/g
+
+function walkFiles(dir, out = []) {
+  if (!existsSync(dir)) return out
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (!SKIP_DIR.test(entry.name)) walkFiles(join(dir, entry.name), out)
+    } else if (CODE_EXT.test(entry.name)) {
+      out.push(join(dir, entry.name))
+    }
+  }
+  return out
+}
+
+function bareName(spec) {
+  if (spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('node:')) return null
+  if (spec.startsWith('@arareader/')) return null
+  const parts = spec.split('/')
+  const name = spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]
+  if (!name || BUILTIN.has(name) || BUILTIN.has(spec)) return null
+  return name
+}
+
+const shippedNames = new Set(['electron'])
+for (const rel of SRC_DIRS) {
+  for (const file of walkFiles(join(ROOT, rel))) {
+    const text = readFileSync(file, 'utf8')
+    SPECIFIER.lastIndex = 0
+    let match
+    while ((match = SPECIFIER.exec(text)) !== null) {
+      const name = bareName(match[1])
+      if (name) shippedNames.add(name)
+    }
+  }
+}
+
+// Close shippedNames transitively over runtime dependencies in package-lock.json
+const byName = new Map()
+for (const [lockPath, info] of Object.entries(lock.packages)) {
+  const idx = lockPath.lastIndexOf('node_modules/')
+  if (idx === -1 || info.link) continue
+  const name = lockPath.slice(idx + 'node_modules/'.length)
+  if (!byName.has(name)) byName.set(name, [])
+  byName.get(name).push([lockPath, info])
+}
+
+const queue = [...shippedNames]
+const seenShipped = new Set(shippedNames)
+while (queue.length > 0) {
+  const name = queue.pop()
+  for (const [, info] of byName.get(name) ?? []) {
+    for (const dep of Object.keys(info.dependencies ?? {})) {
+      if (!seenShipped.has(dep)) {
+        seenShipped.add(dep)
+        queue.push(dep)
+      }
+    }
+  }
+}
+
 const violations = []
+const checked = new Set()
 
 for (const [path, info] of Object.entries(lock.packages)) {
   const idx = path.lastIndexOf('node_modules/')
-  if (idx === -1) continue // workspace roots
-  if (info.dev || info.link) continue
+  if (idx === -1 || info.link) continue // workspace roots / links
   const name = path.slice(idx + 'node_modules/'.length)
+  if (info.dev && !seenShipped.has(name)) continue
   const license = info.license || EXCEPTIONS[name]
+  const key = `${name}@${info.version ?? ''}`
+  if (checked.has(key)) continue
+  checked.add(key)
   if (!license) {
     violations.push(`${name}: no license field in lockfile (add to EXCEPTIONS after verifying)`)
   } else if (!isAllowed(license)) {

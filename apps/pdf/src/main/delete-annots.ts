@@ -4,6 +4,7 @@ import {
   PDFDocument,
   PDFName,
   PDFNumber,
+  PDFRef,
   PDFString,
   PDFHexString,
 } from 'pdf-lib'
@@ -33,21 +34,40 @@ function decodeMaybe(ctx: PDFDocument['context'], value: PDFObject | undefined):
   return ''
 }
 
+function rectMatches(rawNums: number[], expected: number[], subtype: string): boolean {
+  if (rawNums.length !== expected.length) return false
+  if (rawNums.every((n, i) => Math.abs(n - expected[i]!) <= RECT_TOL)) return true
+  // pdf.js normalizes Text annotation rects to a 22x22 icon box anchored at the top-left corner
+  if (subtype === 'Text' && rawNums.length === 4 && expected.length === 4) {
+    const [rx1, , , ry2] = rawNums
+    const [ex1, ey1, ex2, ey2] = expected
+    return (
+      Math.abs(rx1! - ex1!) <= 0.5 &&
+      Math.abs(ry2! - ey2!) <= 0.5 &&
+      Math.abs(ex2! - ex1! - 22) <= 0.5 &&
+      Math.abs(ey2! - ey1! - 22) <= 0.5
+    )
+  }
+  return false
+}
+
 /** Same annotation when every identity field agrees (rect within float tolerance) */
 function matches(ctx: PDFDocument['context'], dict: PDFDict, m: AnnotMatch): boolean {
   const subtype = ctx.lookup(dict.get(PDFName.of('Subtype')))
   if (!(subtype instanceof PDFName) || subtype.decodeText() !== m.subtype) return false
   const rect = dict.lookupMaybe(PDFName.of('Rect'), PDFArray)
   if (!rect || rect.size() !== m.rect.length) return false
+  const rawNums: number[] = []
   for (let i = 0; i < rect.size(); i++) {
     // /Rect entries are numbers (possibly indirect refs) — anything unreadable is not the row
     const num = ctx.lookup(rect.get(i))
-    const expected = m.rect[i]
-    if (!(num instanceof PDFNumber) || expected === undefined) return false
-    if (Math.abs(num.asNumber() - expected) > RECT_TOL) return false
+    if (!(num instanceof PDFNumber)) return false
+    rawNums.push(num.asNumber())
   }
-  const contents = decodeMaybe(ctx, dict.get(PDFName.of('Contents')))
-  if (contents !== (m.contents || '')) return false
+  if (!rectMatches(rawNums, m.rect, m.subtype)) return false
+  const contents = decodeMaybe(ctx, dict.get(PDFName.of('Contents'))).trim()
+  if (contents !== (m.contents || '').trim()) return false
+  if (!m.name && m.subtype === 'Text') return true
   return decodeMaybe(ctx, dict.get(PDFName.of('NM'))) === (m.name || '')
 }
 
@@ -80,7 +100,16 @@ export async function deleteAnnotsBytes(
         'pdf: the annotation is ambiguous — identical annotations share this page position',
       )
     }
-    for (const hit of hits) annots.remove(hit)
+    const toRemove = new Set<number>(hits)
+    const targetDict = ctx.lookupMaybe(annots.get(hits[0]!), PDFDict)
+    const popupRef = targetDict?.get(PDFName.of('Popup'))
+    if (popupRef instanceof PDFRef) {
+      for (let i = 0; i < annots.size(); i++) {
+        const entry = annots.get(i)
+        if (entry instanceof PDFRef && entry.tag === popupRef.tag) toRemove.add(i)
+      }
+    }
+    for (const idx of [...toRemove].sort((a, b) => b - a)) annots.remove(idx)
   }
 
   return pdfDoc.save({ useObjectStreams: false })

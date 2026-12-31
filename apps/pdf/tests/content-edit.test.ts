@@ -367,9 +367,9 @@ describe('extractPageTextBlocks', () => {
       )
       expect(blocks[0]!.bold).toBe(true)
       expect(blocks[0]!.fontName).toBe('Inter')
-      expect(blocks[0]!.embeddedFont).toBe('ara-pdf-g_d0_f1')
+      expect(blocks[0]!.embeddedFont).toBe('ara-pdf-g_d0_f1-700-n')
       expect(addedFaces).toEqual([
-        { family: 'ara-pdf-g_d0_f1', descriptors: { weight: '700', style: 'normal' } },
+        { family: 'ara-pdf-g_d0_f1-700-n', descriptors: { weight: '700', style: 'normal' } },
       ])
       expect(clearData).toHaveBeenCalledTimes(1)
 
@@ -399,8 +399,8 @@ describe('extractPageTextBlocks', () => {
         enrichTextStylesAsync(symbolicObjs, { g_d0_f2: { fontFamily: 'sans-serif' } }),
         enrichTextStylesAsync(symbolicObjs, { g_d0_f2: { fontFamily: 'sans-serif' } }),
       ])
-      expect(run1?.g_d0_f2?.embeddedFont).toBe('ara-pdf-g_d0_f2')
-      expect(run2?.g_d0_f2?.embeddedFont).toBe('ara-pdf-g_d0_f2')
+      expect(run1?.g_d0_f2?.embeddedFont).toBe('ara-pdf-g_d0_f2-700-n')
+      expect(run2?.g_d0_f2?.embeddedFont).toBe('ara-pdf-g_d0_f2-700-n')
       expect(addedFaces).toHaveLength(2)
     } finally {
       ;(globalThis as { FontFace: unknown }).FontFace = origFontFace

@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { posix } from 'node:path'
 import { XMLParser } from 'fast-xml-parser'
 import { loadOfficeArchive } from './office-archive'
 
@@ -26,14 +27,17 @@ function sharedStringText(si: Record<string, unknown>): string {
     .join('')
 }
 
-/** "BC12" → zero-based column index 54 */
+const MAX_XLSX_COLS = 16_384
+const MAX_XLSX_CELLS = 500_000
+
+/** "BC12" → zero-based column index 54 (-1 when no leading A–Z column letters exist) */
 function columnIndex(cellRef: string): number {
   let index = 0
   for (const ch of cellRef) {
     if (ch < 'A' || ch > 'Z') break
     index = index * 26 + (ch.charCodeAt(0) - 64)
   }
-  return index - 1
+  return index === 0 ? -1 : index - 1
 }
 
 interface Cell {
@@ -72,10 +76,10 @@ export async function xlsxToText(bytes: Uint8Array): Promise<string> {
     const rels = parser.parse(relsXml) as Record<string, any>
     for (const rel of asArray(rels.Relationships?.Relationship) as Array<Record<string, unknown>>) {
       const target = String(rel['@_Target'] ?? '')
-      relTargets.set(
-        String(rel['@_Id'] ?? ''),
-        target.startsWith('/') ? target.slice(1) : `xl/${target}`,
-      )
+      const normalized = (
+        target.startsWith('/') ? posix.normalize(target.slice(1)) : posix.normalize(`xl/${target}`)
+      ).replace(/^\/+/, '')
+      relTargets.set(String(rel['@_Id'] ?? ''), normalized)
     }
   }
 
@@ -89,6 +93,7 @@ export async function xlsxToText(bytes: Uint8Array): Promise<string> {
   }
 
   const sections: string[] = []
+  let totalCells = 0
   for (const sheet of sheets) {
     const path = relTargets.get(String(sheet['@_r:id'] ?? ''))
     const sheetXml = path ? await zipText(zip, path) : undefined
@@ -101,7 +106,18 @@ export async function xlsxToText(bytes: Uint8Array): Promise<string> {
       const cells: string[] = []
       for (const cell of asArray(row.c as Cell | Cell[])) {
         const text = cellText(cell, shared)
-        const col = cell['@_r'] ? columnIndex(cell['@_r']) : cells.length
+        const parsedCol = cell['@_r'] ? columnIndex(cell['@_r']) : -1
+        const col = parsedCol >= 0 ? parsedCol : cells.length
+        if (col >= MAX_XLSX_COLS) {
+          throw new Error(`xlsx rejected: cell column exceeds limit (${MAX_XLSX_COLS})`)
+        }
+        const added = col + 1 - cells.length
+        if (added > 0) {
+          if (totalCells + added > MAX_XLSX_CELLS) {
+            throw new Error(`xlsx rejected: cell count exceeds limit (${MAX_XLSX_CELLS})`)
+          }
+          totalCells += added
+        }
         while (cells.length < col) cells.push('')
         cells[col] = text
       }

@@ -79,6 +79,7 @@ export async function statRecentEntries(paths: readonly string[]): Promise<Recen
     paths.map(async (path): Promise<RecentEntry | null> => {
       try {
         const info = await stat(path)
+        if (!info.isFile()) return null
         return {
           path,
           name: basename(path),

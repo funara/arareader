@@ -1316,6 +1316,8 @@ describe('AgentLoop compaction', () => {
     })
     expect(executed[1].skipped).toBe(true)
     expect(onDone).toHaveBeenCalledWith({ text: '', cancelled: true, turnLimit: false })
+    // History must close with an assistant message after tool results so alternation stays valid
+    expect(loop.messages.at(-1)?.role).toBe('assistant')
   })
 
   it('passes the partial answer text with onError (defect: errors replaced partial text)', async () => {

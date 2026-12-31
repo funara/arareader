@@ -167,7 +167,10 @@ export function normalizeGoogleStopReason(finishReason: string): string {
  * One Gemini stream chunk reduced to callbacks. Pure, so the delta/tool-call
  * rules are testable without a network.
  */
-export function absorbGoogleChunk(json: unknown): {
+export function absorbGoogleChunk(
+  json: unknown,
+  seenToolCounts: Map<string, number> = new Map(),
+): {
   deltas: string[]
   thinking: string[]
   toolCalls: AgentToolCall[]
@@ -186,9 +189,12 @@ export function absorbGoogleChunk(json: unknown): {
   if (!candidate) return { deltas, thinking, toolCalls }
   for (const part of candidate.content?.parts ?? []) {
     if (part.functionCall?.name) {
+      const name = part.functionCall.name
+      const nextCount = (seenToolCounts.get(name) ?? 0) + 1
+      seenToolCounts.set(name, nextCount)
       toolCalls.push({
-        id: `call_${part.functionCall.name}`,
-        name: part.functionCall.name,
+        id: nextCount === 1 ? `call_${name}` : `call_${name}_${nextCount}`,
+        name,
         input: part.functionCall.args ?? {},
       })
       continue
@@ -248,6 +254,7 @@ export async function streamGoogle(
     true,
     cb.signal,
   )
+  const seenToolCounts = new Map<string, number>()
   await readSseStream(response, (data) => {
     if (data === '[DONE]') return
     let json: unknown
@@ -257,7 +264,7 @@ export async function streamGoogle(
       return // keepalives/comments from proxies
     }
     cb.onActivity?.()
-    const absorbed = absorbGoogleChunk(json)
+    const absorbed = absorbGoogleChunk(json, seenToolCounts)
     for (const thinking of absorbed.thinking) cb.onThinking?.(thinking)
     for (const delta of absorbed.deltas) cb.onDelta(delta)
     for (const call of absorbed.toolCalls) cb.onToolCall(call)

@@ -789,3 +789,108 @@ describe('get_metadata / set_metadata', () => {
     expect(deps.setDocumentMetadata).not.toHaveBeenCalled()
   })
 })
+
+describe('Tahap 3 AI tool fixes', () => {
+  it('overlays pending formEdits in list_form_fields', async () => {
+    const doc = fakeDoc(
+      ['Form'],
+      [
+        [
+          {
+            annotationType: 20,
+            subtype: 'Widget',
+            fieldType: 'Tx',
+            fieldName: 'fullName',
+            fieldValue: 'Old',
+          },
+          {
+            annotationType: 20,
+            subtype: 'Widget',
+            fieldType: 'Btn',
+            checkBox: true,
+            fieldName: 'agree',
+            fieldValue: false,
+          },
+        ],
+      ],
+    )
+    const edits = new Map<string, FormValueInput>([
+      ['fullName', { name: 'fullName', kind: 'text', value: 'New Name' }],
+      ['agree', { name: 'agree', kind: 'checkbox', checked: true }],
+    ])
+    const result = await executePdfTool(
+      makeDeps({ doc: () => doc, formEdits: () => edits }),
+      call('list_form_fields'),
+    )
+    expect(result.output).toContain('fullName (text) = "New Name"')
+    expect(result.output).toContain('agree (checkbox) = "true"')
+  })
+
+  it('reports Unchecked on checkbox=false and allows clearing text fields', async () => {
+    const doc = fakeDoc(
+      ['Form'],
+      [
+        [
+          {
+            annotationType: 20,
+            subtype: 'Widget',
+            fieldType: 'Btn',
+            checkBox: true,
+            fieldName: 'opt',
+          },
+          { annotationType: 20, subtype: 'Widget', fieldType: 'Tx', fieldName: 'note' },
+        ],
+      ],
+    )
+    const deps = makeDeps({ doc: () => doc })
+    const uncheck = await executePdfTool(
+      deps,
+      call('fill_form_field', { name: 'opt', value: 'false' }),
+    )
+    expect(uncheck.output).toBe('Unchecked "opt"')
+
+    const cleared = await executePdfTool(deps, call('fill_form_field', { name: 'note', value: '' }))
+    expect(cleared.output).toBe('Cleared "note"')
+    expect(cleared.isError).toBeUndefined()
+  })
+
+  it('rejects non-numeric end in read_pages and skips deleted pages', async () => {
+    const deps = makeDeps({
+      doc: () => fakeDoc(['Page one', 'Page two']),
+      isDeleted: (i) => i === 0,
+    })
+    const bad = await executePdfTool(deps, call('read_pages', { start: 1, end: 'abc' }))
+    expect(bad.isError).toBe(true)
+
+    const ok = await executePdfTool(deps, call('read_pages', { start: 1, end: 2 }))
+    expect(ok.output).not.toContain('[Page 1]')
+    expect(ok.output).toContain('[Page 2]')
+  })
+
+  it('skips deleted pages and emits distinct snippets per match on the same page in search_text', async () => {
+    const repeatedIndex: SearchIndex = [
+      {
+        text: 'ALPHA start marker ... middle filler ... ALPHA end marker',
+        lower: 'alpha start marker ... middle filler ... alpha end marker',
+        items: [{ start: 0, end: 59, x: 0, y: 700, w: 300, h: 12 }],
+      },
+      {
+        text: 'alpha on deleted page',
+        lower: 'alpha on deleted page',
+        items: [{ start: 0, end: 21, x: 0, y: 700, w: 100, h: 12 }],
+      },
+    ]
+    const result = await executePdfTool(
+      makeDeps({
+        searchIndex: () => Promise.resolve(repeatedIndex),
+        isDeleted: (i) => i === 1,
+      }),
+      call('search_text', { query: 'alpha' }),
+    )
+    expect(result.output).not.toContain('Page 2')
+    const lines = result.output.split('\n')
+    expect(lines.length).toBeGreaterThanOrEqual(2)
+    expect(lines[0]).toContain('ALPHA start marker')
+    expect(lines[1]).toContain('ALPHA end marker')
+  })
+})

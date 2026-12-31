@@ -100,6 +100,7 @@ async function post(
   body: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<Response> {
+  const base = (config.baseUrl ?? '').replace(/\/+$/, '')
   let response: Response
   try {
     response = await fetch(endpoint(config), {
@@ -108,6 +109,16 @@ async function post(
       body: JSON.stringify(body),
       signal,
     })
+    // Match fetchCustomModels: if the user omitted `/v1` on a root URL, retry `${base}/v1/chat/completions`.
+    if (response.status === 404 && base && !/\/v\d+$/i.test(base)) {
+      const fallback = await fetch(`${base}/v1/chat/completions`, {
+        method: 'POST',
+        headers: headers(config),
+        body: JSON.stringify(body),
+        signal,
+      }).catch(() => null)
+      if (fallback && fallback.ok) response = fallback
+    }
   } catch (err) {
     if (signal.aborted) throw err
     throw new Error(
@@ -195,6 +206,12 @@ export function absorbOpenAiChunk(
   // so the agent loop asks for a split instead of retrying broken JSON forever.
   for (const acc of state.acc.values()) {
     if (!acc.emitted && acc.name && finish) {
+      const trimmedArgs = acc.args.trim()
+      if (trimmedArgs === '' && (finish === 'tool_calls' || finish === 'stop')) {
+        toolCalls.push({ id: acc.id, name: acc.name, input: {} })
+        acc.emitted = true
+        continue
+      }
       const call: AgentToolCall = {
         id: acc.id,
         name: acc.name,
@@ -270,6 +287,24 @@ export async function streamCustom(
     for (const call of absorbed.toolCalls) cb.onToolCall(call)
     if (absorbed.stopReason) cb.onStopReason?.(absorbed.stopReason)
   })
+  // Flush any unemitted tool calls if the server closed at [DONE] without finish_reason.
+  for (const acc of state.acc.values()) {
+    if (!acc.emitted && acc.name) {
+      acc.emitted = true
+      const trimmedArgs = acc.args.trim()
+      if (trimmedArgs === '') {
+        cb.onToolCall({ id: acc.id, name: acc.name, input: {} })
+      } else {
+        cb.onToolCall({
+          id: acc.id,
+          name: acc.name,
+          input: safeJsonParse(acc.args),
+          inputError: /[{[]/.test(acc.args) ? undefined : 'The tool input arrived empty',
+          truncated: true,
+        })
+      }
+    }
+  }
 }
 
 /**

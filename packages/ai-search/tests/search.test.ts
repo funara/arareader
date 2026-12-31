@@ -29,6 +29,8 @@ describe('Pure HTTP webSearch', () => {
     expect(decodeHtmlEntities('&amp; &lt; &gt; &quot; &#39; &nbsp; &#65; &#x42;')).toBe(
       '& < > " \'   A B',
     )
+    expect(decodeHtmlEntities('&amp;lt;')).toBe('&lt;')
+    expect(decodeHtmlEntities('&#128512;')).toBe('😀')
   })
 
   it('unwraps Bing base64 redirect URLs', () => {

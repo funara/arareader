@@ -126,6 +126,17 @@
   padding-left: 78px;
 }
 
+.tab-bar-drag-spacer.mac .tab-brand-logo {
+  max-width: 72px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.tab-bar-drag-spacer.mac .tab-item.tab-home {
+  min-width: 72px;
+  padding: 0 10px;
+}
+
 .tab-brand-logo {
   height: 18px;
   width: auto;

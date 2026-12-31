@@ -222,6 +222,9 @@ export function Home({ active }: { active: boolean }) {
   // Focus search input on Cmd+F / Ctrl+F
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!active || onboardOpen || aiMenuOpen || aboutOpen || showChangelog || showUpdateRestart) {
+        return
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         searchInputRef.current?.focus()
@@ -230,16 +233,17 @@ export function Home({ active }: { active: boolean }) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [active, onboardOpen, aiMenuOpen, aboutOpen, showChangelog, showUpdateRestart])
 
   const applyPrefs = useCallback((prefs: ReaderPreferences | null) => {
     if (!prefs) return
-    // If skipped in this session, keep session state and do not reopen modal
-    if (skippedInSessionRef.current) return
 
     prefsRef.current = prefs
     setUserName(prefs.profile?.displayName?.trim() || 'Reader')
     setStarredPaths(Array.isArray(prefs.starredPaths) ? prefs.starredPaths : [])
+
+    // If skipped in this session, keep preferences synced without reopening the modal.
+    if (skippedInSessionRef.current) return
 
     const dn = prefs.profile?.displayName?.trim() ?? ''
     const fn = prefs.profile?.fullName?.trim() ?? ''
@@ -272,6 +276,8 @@ export function Home({ active }: { active: boolean }) {
         autosave: false,
         aiAutoSuggestions: false,
       }
+      const hasCustomInput = Boolean(displayName.trim() || fullName.trim())
+      if (!hasCustomInput) skippedInSessionRef.current = true
       const dn = displayName.trim() || fullName.trim() || 'ARAReader'
       const fn = fullName.trim() || dn || 'ARAReader'
       const next: ReaderPreferences = {

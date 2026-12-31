@@ -466,4 +466,51 @@ describe('EditPdfLayer inline text editor UX', () => {
       expect(edit.rect[3]).toBeCloseTo(700 + 54 + pad, 4)
     }
   })
+
+  it('preserves original font choice when reopening a dragged serif edit without explicit fontChoice', async () => {
+    const doc = makeFakeDoc({
+      str: 'Serif line',
+      width: 120,
+      fontSize: 16,
+      pdfFontName: 'TimesNewRomanPSMT',
+    })
+    const draggedEdit: PageContentEdit = {
+      id: 't0-0',
+      pageIndex: 0,
+      origRect: [50, 690, 175, 720],
+      rect: [80, 690, 205, 720],
+      bgColor: '#ffffff',
+      kind: 'text',
+      text: 'Serif line',
+      fontSize: 16,
+      bold: false,
+      italic: false,
+      fontFamily: 'serif',
+      fontName: 'Times New Roman',
+      embeddedFont: 'g_d0_f1',
+      color: '#000000',
+      image: 'AAAA',
+    }
+
+    await act(async () => {
+      root.render(
+        createElement(EditPdfLayer, {
+          doc,
+          pageNo: 1,
+          geom: { pw: 612, ph: 792, rot: 0 },
+          scale: 1,
+          editMode: true,
+          edits: [draggedEdit],
+          readOnly: false,
+          onCommit: vi.fn(),
+          onDraftActivity: vi.fn(),
+        }),
+      )
+    })
+    await flush()
+
+    clickBlock(container.querySelector('.pdf-content-block')!)
+    const select = container.querySelector<HTMLSelectElement>('.pdf-content-toolbar select')!
+    expect(select.value).toBe('original')
+  })
 })

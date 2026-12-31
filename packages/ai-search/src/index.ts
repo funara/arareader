@@ -20,16 +20,25 @@ const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 
 export function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCharCode(Number(dec)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+  return (
+    text
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&apos;/g, "'")
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&#(\d+);/g, (match, dec: string) => {
+        const cp = Number(dec)
+        return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match
+      })
+      .replace(/&#x([0-9a-fA-F]+);/g, (match, hex: string) => {
+        const cp = parseInt(hex, 16)
+        return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match
+      })
+      // Decode &amp; last so &amp;lt; becomes &lt; instead of double-decoding to <.
+      .replace(/&amp;/g, '&')
+  )
 }
 
 function stripHtmlTags(html: string): string {
@@ -139,7 +148,7 @@ function isJunkSearchResult(title: string, url: string, query = ''): boolean {
 function hasQueryRelevance(results: WebSearchResult[], query: string): boolean {
   const words = query
     .toLowerCase()
-    .replace(/[^\w\s]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .split(/\s+/)
     .filter((w) => w.length > 2 && !['and', 'for', 'the', 'with', 'from', 'about'].includes(w))
   if (words.length === 0) return true
@@ -392,6 +401,15 @@ export async function webExtract(
     if (contentType.includes('application/pdf')) {
       res.discard()
       return { url, isPdf: true, excerpt: '[PDF Document]' }
+    }
+    const lowerType = contentType.split(';')[0]?.trim().toLowerCase() ?? ''
+    if (
+      lowerType &&
+      (/^(?:image|audio|video|font)\//.test(lowerType) ||
+        /^application\/(?:octet-stream|zip|gzip|wasm|x-tar|x-7z-compressed)$/.test(lowerType))
+    ) {
+      res.discard()
+      return { url, excerpt: `[Unsupported binary content: ${lowerType}]` }
     }
 
     const html = await res.text()

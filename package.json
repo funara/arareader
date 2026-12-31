@@ -20,6 +20,7 @@
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test -w @arareader/desktop && npm test -w @arareader/pdf",
+    "test:all": "npm test --workspaces --if-present",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "build": "npm run build -w @arareader/pdf && npm run build -w @arareader/desktop",
     "dev": "concurrently -k -n pdf,desktop -c red,magenta \"npm run dev:renderer -w @arareader/pdf\" \"npm run dev -w @arareader/desktop\"",

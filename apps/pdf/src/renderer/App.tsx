@@ -1237,20 +1237,28 @@ export default function App() {
    * through visList to a position in the document as it stands — the same numbering the split
    * ranges use, because they index the saved file.
    */
-  const outlineBoundaryPages = async (): Promise<number[]> => {
-    if (!doc || !outline) return []
+  const outlineBoundaryPages = async (
+    targetDoc: PDFDocumentProxy | null = currentDocRef.current ?? doc,
+    flushed = false,
+  ): Promise<number[]> => {
+    if (!targetDoc) return []
+    const targetOutline = flushed
+      ? ((await targetDoc.getOutline().catch(() => null)) ?? null)
+      : outline
+    if (!targetOutline) return []
     const pages: number[] = []
-    for (const node of outline) {
+    for (const node of targetOutline) {
       if (node.dest == null) continue
       try {
-        const arr = typeof node.dest === 'string' ? await doc.getDestination(node.dest) : node.dest
+        const arr =
+          typeof node.dest === 'string' ? await targetDoc.getDestination(node.dest) : node.dest
         if (!Array.isArray(arr)) continue
         const ref = arr[0]
         const origIdx =
           typeof ref === 'number'
             ? ref
-            : await doc.getPageIndex(ref as Parameters<PDFDocumentProxy['getPageIndex']>[0])
-        const visIdx = visList.indexOf(origIdx)
+            : await targetDoc.getPageIndex(ref as Parameters<PDFDocumentProxy['getPageIndex']>[0])
+        const visIdx = flushed ? origIdx : visList.indexOf(origIdx)
         if (visIdx >= 0) pages.push(visIdx + 1)
       } catch {
         /* Ignore corrupted destinations, the same way goToDest does */
@@ -1265,8 +1273,9 @@ export default function App() {
    * pageCount rather than original indices.
    */
   const doSplit = () =>
-    flushThen(async () => {
-      if (!doc || exporting) return
+    flushThen(async (flushed) => {
+      const liveDoc = currentDocRef.current ?? doc
+      if (!liveDoc || exporting) return
       let mode: SplitMode
       if (splitMode === 'every') {
         const n = Number(splitEvery)
@@ -1283,7 +1292,7 @@ export default function App() {
         }
         mode = { kind: 'at', pages }
       } else {
-        const pages = await outlineBoundaryPages()
+        const pages = await outlineBoundaryPages(liveDoc, flushed)
         if (pages.length === 0) {
           setSplitInvalid(true)
           return
@@ -1555,11 +1564,12 @@ export default function App() {
         setLoadProgress(null)
         setAiPanelKey((key) => key + 1)
         setFilePath(path)
-        // A newly opened file starts outside the autosave gate
+        // A newly opened file starts outside the autosave gate and clears any previous password
+        if (path !== filePath) passwordRef.current = undefined
         savedOnceRef.current = false
         const preferenceRequest = window.pdfApi.getPreferences?.()
         const preferences = preferenceRequest ? await preferenceRequest.catch(() => null) : null
-        const openedOutline = await loadDoc(path, null)
+        const openedOutline = await loadDoc(path, currentDocRef.current)
         switch (preferences?.defaultZoom) {
           case 'fit-page':
             fitModeRef.current = 'page'
@@ -1598,7 +1608,7 @@ export default function App() {
         setStatus('error')
       }
     },
-    [loadDoc],
+    [filePath, loadDoc],
   )
 
   const cancelPendingOpen = () => {
@@ -2178,7 +2188,7 @@ export default function App() {
     try {
       const top = scrollRef.current?.scrollTop ?? 0
       lastSaveAtRef.current = Date.now()
-      await loadDoc(pending.path, doc)
+      await loadDoc(pending.path, currentDocRef.current ?? doc)
       dirtyRef.current = false
       window.pdfApi.setDirty(false)
       pendingReconcileRef.current = null
@@ -2294,11 +2304,12 @@ export default function App() {
       window.pdfApi.setDirty(true)
       try {
         const target = await window.pdfApi.pickSavePath(fileName)
-        if (!target || target === filePath) return false
+        if (!target) return false
+        const isSameFile = target === filePath
         setSaveState('saving')
         const result = await window.pdfApi.save({
           path: filePath,
-          targetPath: target,
+          ...(isSameFile ? {} : { targetPath: target }),
           sourceVersion: sourceVersionForCurrentPath(),
           ...editsPayload(),
         })
@@ -2307,7 +2318,7 @@ export default function App() {
           return true
         }
         savedOnceRef.current = true
-        setFilePath(target)
+        if (!isSameFile) setFilePath(target)
         pendingReconcileRef.current = { path: target, warning: result.warning }
         setPendingReconcile(true)
         const reconciled = await reconcileWritten()
@@ -2429,22 +2440,29 @@ export default function App() {
 
   // ── Page operations ──
 
-  const rotatePage = (origIdx: number, dir: 90 | -90) => {
-    if (readOnly) return
+  const rotatePages = (origIndices: number[], dir: 90 | -90) => {
+    if (readOnly || origIndices.length === 0) return
+    const targetSet = new Set(origIndices)
     pushUndo()
     setRotations((prev) => {
       const next = new Map(prev)
-      const nv = ((next.get(origIdx) ?? 0) + dir + 360) % 360
-      if (nv === 0) next.delete(origIdx)
-      else next.set(origIdx, nv)
+      for (const origIdx of targetSet) {
+        const nv = ((next.get(origIdx) ?? 0) + dir + 360) % 360
+        if (nv === 0) next.delete(origIdx)
+        else next.set(origIdx, nv)
+      }
       return next
     })
-    // Image stamps are always drawn upright (both in the overlay and in the saved
-    // appearance), so a 90° page turn swaps their displayed width/height. Swap the
-    // user-space rect around its center to keep the bitmap's aspect ratio intact.
+    // Image and FreeText stamps are always drawn upright (both in the overlay and in the saved
+    // appearance), so a 90° page turn swaps their displayed width/height. Swap the user-space
+    // rect around its center to keep the bitmap's aspect ratio intact.
     setDrawings((prev) =>
       prev.map((d) => {
-        if (d.input.kind !== 'image' || d.input.pageIndex !== origIdx) return d
+        if (
+          (d.input.kind !== 'image' && d.input.kind !== 'freetext') ||
+          !targetSet.has(d.input.pageIndex)
+        )
+          return d
         const [x1, y1, x2, y2] = d.input.rect
         const cx = (x1 + x2) / 2
         const cy = (y1 + y2) / 2
@@ -2454,6 +2472,8 @@ export default function App() {
       }),
     )
   }
+
+  const rotatePage = (origIdx: number, dir: 90 | -90) => rotatePages([origIdx], dir)
 
   /** Pending page deletes for one or more pages (grid multi-select): a single undo step */
   const deletePages = (origIndices: number[]) => {
@@ -2638,14 +2658,23 @@ export default function App() {
 
   /** Export PNG: current page or all visible pages, 150dpi equivalent */
   const exportImages = (allPages: boolean) =>
-    flushThen(async () => {
-      if (!doc || exporting) return
+    flushThen(async (flushed) => {
+      const liveDoc = currentDocRef.current ?? doc
+      if (!liveDoc || exporting) return
       setExporting(true)
       let exportId: string | undefined
       let completed = false
       try {
-        const targets = allPages ? visList : [curOrigIdx].filter((i) => i >= 0)
-        const pageNumbers = targets.map((origIdx) => visList.indexOf(origIdx) + 1)
+        const targets = flushed
+          ? allPages
+            ? Array.from({ length: liveDoc.numPages }, (_, i) => i)
+            : [visList.indexOf(curOrigIdx)].filter((i) => i >= 0)
+          : allPages
+            ? visList
+            : [curOrigIdx].filter((i) => i >= 0)
+        const pageNumbers = flushed
+          ? targets.map((i) => i + 1)
+          : targets.map((origIdx) => visList.indexOf(origIdx) + 1)
         const started = await window.pdfApi.beginExportImages({
           pageNumbers,
           baseName: fileName.replace(/\.pdf$/i, ''),
@@ -2659,9 +2688,9 @@ export default function App() {
         exportId = id
 
         await exportPagesAsPng(
-          doc,
+          liveDoc,
           targets,
-          (origIdx, pageRotation) => pageRotation + rotDelta(origIdx),
+          (origIdx, pageRotation) => (flushed ? pageRotation : pageRotation + rotDelta(origIdx)),
           async (index, image) => {
             const result = await window.pdfApi.writeExportImage({ exportId: id, index, image })
             if (!result.ok) throw new Error(result.error)
@@ -2680,13 +2709,14 @@ export default function App() {
       }
     })
 
-  /** Export the document's text. Reuses the cached search index, so nothing is re-extracted */
+  /** Export the document's text. Reuses the cached search index when clean, rebuilds after flush */
   const exportText = () =>
-    flushThen(async () => {
-      if (!doc || exporting) return
+    flushThen(async (flushed) => {
+      const liveDoc = currentDocRef.current ?? doc
+      if (!liveDoc || exporting) return
       setExporting(true)
       try {
-        const index = await getSearchIndex()
+        const index = flushed ? await buildSearchIndex(liveDoc) : await getSearchIndex()
         const text = index ? indexToText(index) : ''
         if (!text) {
           opFailed(t('exportTextEmpty'))
@@ -2807,7 +2837,7 @@ export default function App() {
   }
 
   /** Extract/insert work on the file on disk — flush unsaved changes first */
-  const flushThen = async (fn: () => Promise<void>) => {
+  const flushThen = async (fn: (flushed: boolean) => Promise<void>) => {
     if (closePromptActiveRef.current) return
     if (pendingReconcileRef.current) {
       if (await save()) opFailed('Refresh completed. Please retry the requested operation.')
@@ -2824,7 +2854,8 @@ export default function App() {
       opFailed('An edit or file operation is still in progress. Please retry.')
       return
     }
-    if (dirty && !(await save())) return
+    const flushed = dirty
+    if (flushed && !(await save())) return
     if (closePromptActiveRef.current) return
     if (
       saveInFlightRef.current ||
@@ -2842,7 +2873,7 @@ export default function App() {
     setSaveState('saving')
     window.pdfApi.setDirty(true)
     try {
-      await trackSaveInFlight(directInFlightRef, fn)
+      await trackSaveInFlight(directInFlightRef, () => fn(flushed))
     } finally {
       directOperationRef.current = false
       setDirectBusy(false)
@@ -2898,6 +2929,7 @@ export default function App() {
   }
 
   const insertPdf = (afterOrigIdx: number) => {
+    if (readOnly) return Promise.resolve()
     const afterPageIndex = afterOrigIdx === -1 ? -1 : visList.indexOf(afterOrigIdx)
     if (afterOrigIdx !== -1 && afterPageIndex < 0) return Promise.resolve()
     return flushThen(async () => {
@@ -3188,8 +3220,9 @@ export default function App() {
     })
 
   /** One-click fill of the report's two metadata gaps: title from the file name, lang from the UI */
-  const doA11yFix = () =>
-    flushThen(async () => {
+  const doA11yFix = () => {
+    if (readOnly) return Promise.resolve()
+    return flushThen(async () => {
       if (!doc || exporting) return
       setExporting(true)
       try {
@@ -3214,6 +3247,7 @@ export default function App() {
         setExporting(false)
       }
     })
+  }
 
   const endOutlineEdit = () => {
     setOutlineEditMode(false)
@@ -3268,14 +3302,17 @@ export default function App() {
       setMarkups((prev) => prev.filter((m) => m.id !== row.id))
       return
     }
-    void flushThen(async () => {
+    if (readOnly) return
+    void flushThen(async (flushed) => {
       if (!doc || exporting) return
+      const targetPageIndex = flushed ? visList.indexOf(row.pageIndex) : row.match.pageIndex
+      if (targetPageIndex < 0) return
       setExporting(true)
       try {
         const result: DeleteAnnotationsResult = await window.pdfApi.deleteAnnotations({
           path: filePath,
           sourceVersion: sourceVersionForCurrentPath(),
-          targets: [row.match],
+          targets: [{ ...row.match, pageIndex: targetPageIndex }],
         })
         if (!result.ok) {
           opFailed(result.error)
@@ -3343,7 +3380,7 @@ export default function App() {
       }
       return {
         ...d,
-        nodes: mapOutlinePath(d.nodes, prompt.path, (list) =>
+        nodes: mapOutlinePath(d.nodes, prompt.path.slice(0, -1), (list) =>
           list.map((node, i) =>
             i === prompt.path[prompt.path.length - 1]
               ? { ...node, children: [...(node.children ?? []), entry] }
@@ -3430,6 +3467,7 @@ export default function App() {
   // Clipboard image: ⌘V outside a text field drops the bitmap on the current page
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      if (readMode || readOnly) return
       const target = e.target as HTMLElement | null
       if (
         target &&
@@ -3446,7 +3484,7 @@ export default function App() {
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [])
+  }, [readMode, readOnly])
 
   // Clicking elsewhere closes the thumbnail context menu
   useEffect(() => {
@@ -3531,7 +3569,7 @@ export default function App() {
         if (k === 's') {
           e.preventDefault()
           void save()
-        } else if (k === 'z') {
+        } else if (k === 'z' && !inEditable) {
           e.preventDefault()
           if (readMode) return
           if (e.shiftKey) redo()
@@ -5374,7 +5412,11 @@ export default function App() {
               <div className="pdf-thumbs pdf-outline-pane" style={{ width: sidebarW }}>
                 <div className="pdf-outline-toolbar">
                   {!outlineEditMode && (
-                    <button className="pdf-outline-tool" onClick={() => void enterOutlineEdit()}>
+                    <button
+                      className="pdf-outline-tool"
+                      disabled={readOnly}
+                      onClick={() => void enterOutlineEdit()}
+                    >
                       {t('outlineEdit')}
                     </button>
                   )}
@@ -5389,7 +5431,7 @@ export default function App() {
                       <button className="pdf-outline-tool" onClick={() => void doApplyOutline()}>
                         {t('outlineApply')}
                       </button>
-                      <button className="pdf-outline-tool" onClick={() => setOutlineDraft(null)}>
+                      <button className="pdf-outline-tool" onClick={endOutlineEdit}>
                         {t('outlineDiscard')}
                       </button>
                     </>
@@ -5398,6 +5440,7 @@ export default function App() {
                 <OutlinePanel
                   outline={outline}
                   onGoToDest={(dest) => void goToDest(dest)}
+                  onGoToPage={(pageIndex) => scrollToPage(pageIndex + 1)}
                   draft={outlineEditMode ? (outlineDraft?.nodes ?? []) : undefined}
                   onEdit={handleOutlineEdit}
                 />
@@ -5425,6 +5468,7 @@ export default function App() {
                   ]}
                   onJump={jumpComment}
                   onRemove={removeComment}
+                  readOnly={readOnly}
                 />
               </div>
             )}
@@ -5656,7 +5700,7 @@ export default function App() {
                               pageNo={origIdx + 1}
                               geom={geom}
                               scale={scale}
-                              editMode={editMode}
+                              editMode={editMode && !readMode}
                               edits={pageEdits.filter((e) => e.pageIndex === origIdx)}
                               readOnly={readOnly || readMode}
                               onCommit={(edit) => flushSync(() => commitContentEdit(edit))}
@@ -5825,6 +5869,7 @@ export default function App() {
             {thumbMenu && (
               <div className="thumb-menu file-menu" style={{ left: thumbMenu.x, top: thumbMenu.y }}>
                 <button
+                  disabled={readOnly}
                   onClick={() => {
                     rotatePage(menuOrig, -90)
                     setThumbMenu(null)
@@ -5833,6 +5878,7 @@ export default function App() {
                   {t('rotateLeft')}
                 </button>
                 <button
+                  disabled={readOnly}
                   onClick={() => {
                     rotatePage(menuOrig, 90)
                     setThumbMenu(null)
@@ -5841,7 +5887,7 @@ export default function App() {
                   {t('rotateRight')}
                 </button>
                 <button
-                  disabled={pageCount <= 1}
+                  disabled={readOnly || pageCount <= 1}
                   onClick={() => {
                     deletePage(menuOrig)
                     setThumbMenu(null)
@@ -5858,6 +5904,7 @@ export default function App() {
                   {t('extractPage')}
                 </button>
                 <button
+                  disabled={readOnly}
                   onClick={() => {
                     setThumbMenu(null)
                     void insertPdf(menuOrig)
@@ -6025,6 +6072,7 @@ export default function App() {
                     <button
                       type="button"
                       className="pdf-modal-btn"
+                      disabled={readOnly || exporting}
                       onClick={() => void doA11yFix()}
                     >
                       {t('a11yFix')}
@@ -6523,6 +6571,7 @@ export default function App() {
             setOrganizeError('')
           }}
           onRotate={rotatePage}
+          onRotatePages={rotatePages}
           onDelete={deletePages}
           onInsertBlank={insertBlankPage}
           onDuplicate={duplicatePages}

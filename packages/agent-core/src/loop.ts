@@ -388,10 +388,12 @@ export class AgentLoop<TSnapshot = unknown> {
     if (historySize(this.history) <= maxBytes) return
     const cut = this.findCompactCut(keepRecentBytes)
     if (cut <= 0) return // no foldable prefix
+    const generation = this.generation
     const dropped = this.history.slice(0, cut)
     const opt = this.options.compaction === false ? undefined : this.options.compaction
     let summary: string | null = null
     if (!opt?.disableLlmSummary) summary = await this.summarizeViaLlm(dropped)
+    if (generation !== this.generation || this.cancelled) return
     if (!summary) summary = mechanicalDigest(dropped)
     this.history = [
       { role: 'user', text: `${COMPACT_SUMMARY_HEADER}\n${summary}` },
@@ -425,7 +427,11 @@ export class AgentLoop<TSnapshot = unknown> {
         clearTimeout(timer)
         resolve(v)
       }
-      const timer = setTimeout(() => finish(null), SUMMARIZE_TIMEOUT_MS)
+      const timer = setTimeout(() => {
+        this.handle?.cancel()
+        this.handle = null
+        finish(null)
+      }, SUMMARIZE_TIMEOUT_MS)
       try {
         // Attach to this.handle so cancel() can abort the summary request when the user clicks stop
         this.handle = this.options.transport.stream(
@@ -737,8 +743,12 @@ export class AgentLoop<TSnapshot = unknown> {
     }
     this.history.push({ role: 'tool', results })
 
-    // Cancelled while tools were executing: finish immediately, no further model request
+    // Cancelled while tools were executing: close the tool turn so the next user message keeps valid alternation
     if (this.cancelled) {
+      this.history.push({
+        role: 'assistant',
+        text: this.turnText || '(Stopped after running tool actions.)',
+      })
       this.running = false
       this.runUserMsg = null
       events?.onDone?.({ text: this.turnText, cancelled: true, turnLimit: false })

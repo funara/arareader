@@ -30,6 +30,14 @@ describe('safeExternalUrl', () => {
     expect(safeExternalUrl('httpx://evil.example')).toBeNull()
   })
 
+  it('rejects control characters and surrounding whitespace', () => {
+    expect(safeExternalUrl('https://example.com/\r\nfoo')).toBeNull()
+    expect(safeExternalUrl('https://example.com/\tfoo')).toBeNull()
+    expect(safeExternalUrl('https://example.com/\0foo')).toBeNull()
+    expect(safeExternalUrl(' https://example.com')).toBeNull()
+    expect(safeExternalUrl('https://example.com ')).toBeNull()
+  })
+
   it('supports a custom protocol allowlist', () => {
     const opts = { allowedProtocols: ['https:', 'mailto:'] }
     expect(safeExternalUrl('mailto:a@b.com', opts)).toBe('mailto:a@b.com')

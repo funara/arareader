@@ -57,13 +57,15 @@ export function annotationsToRows(
       subtype?: string
       rect?: number[]
       contents?: string
+      contentsObj?: { str?: string }
       title?: string
+      titleObj?: { str?: string }
       name?: string
     }
     const subtype = a2.subtype ?? ''
     if (!subtype || subtype === 'Widget' || subtype === 'Link' || subtype === 'Popup') continue
-    const text = (a2.contents ?? '').trim()
-    const author = (a2.title ?? '').trim()
+    const text = (a2.contentsObj?.str ?? a2.contents ?? '').trim()
+    const author = (a2.titleObj?.str ?? a2.title ?? '').trim()
     const excerpt = trim(author ? (text ? `${author}: ${text}` : author) : text)
     // Known subtypes resolve through the app strings (same keys the draw tools use); the rest
     // show their raw PDF subtype, exactly as viewers do
@@ -76,7 +78,8 @@ export function annotationsToRows(
         subtype,
         rect: Array.isArray(a2.rect) ? a2.rect.map(Number) : [],
         contents: text,
-        name: (a2.name ?? '').trim(),
+        // pdf.js puts a Text annotation's icon /Name (e.g. "Comment") in `name`, not /NM
+        name: subtype === 'Text' ? '' : (a2.name ?? '').trim(),
       },
       excerpt: excerpt || label,
       label,

@@ -11,11 +11,13 @@ export function CommentsPanel({
   rows,
   onJump,
   onRemove,
+  readOnly = false,
 }: {
   rows: CommentRow[]
   onJump: (row: CommentRow) => void
   /** The row to delete; App routes pending rows state-side and saved rows through the file */
   onRemove: (row: CommentRow) => void
+  readOnly?: boolean
 }): ReactElement {
   if (rows.length === 0) return <div className="pdf-outline pdf-comments">{t('commentsZero')}</div>
   return (
@@ -34,6 +36,7 @@ export function CommentsPanel({
           <button
             className="pdf-outline-tool"
             title={t(r.saved ? 'deleteAnnotation' : 'removeMarkup')}
+            disabled={r.saved && readOnly}
             onClick={() => onRemove(r)}
           >
             ✕

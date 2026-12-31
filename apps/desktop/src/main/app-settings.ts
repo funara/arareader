@@ -1,4 +1,5 @@
 import { mkdir, readFile, rm, stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { atomicWriteFile } from '@arareader/electron-utils'
 /**
@@ -21,9 +22,12 @@ export async function readAppSettings(path: string): Promise<Record<string, unkn
 
 const LOCK_RETRY_MS = 10
 const LOCK_STALE_MS = 30_000
+const LOCK_MAX_WAIT_MS = 10_000
 
 async function withAppSettingsLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
+  await mkdir(dirname(path), { recursive: true })
   const lockPath = `${path}.lock`
+  const deadline = Date.now() + LOCK_MAX_WAIT_MS
   let locked = false
   while (!locked) {
     try {
@@ -37,6 +41,9 @@ async function withAppSettingsLock<T>(path: string, fn: () => Promise<T>): Promi
         }
       } catch {
         // lock vanished or is unreadable; retry the acquire
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`Timed out acquiring settings lock: ${lockPath}`, { cause: error })
       }
       await sleep(LOCK_RETRY_MS)
     }

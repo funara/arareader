@@ -1484,3 +1484,45 @@ describe('parseAppendChatArgs (IPC contract)', () => {
     expect(parseAppendChatArgs({ projectId: 'd', chatId: 'c', role: 'user', text: 2 })).toBeNull()
   })
 })
+
+describe('Tahap 4 ProjectStore hardening', () => {
+  it('prepends a newline when appending after an unterminated corrupt tail line', () => {
+    const tmpDir = makeTempDir()
+    try {
+      const store = new ProjectStore(tmpDir)
+      store.ensureDefaultProject()
+      const file = join(tmpDir, 'projects', 'default', 'chats', 'tail-test.jsonl')
+      mkdirSync(join(tmpDir, 'projects', 'default', 'chats'), { recursive: true })
+      writeFileSync(file, '{"broken":true', 'utf8')
+      expect(store.appendChatMessage('default', 'tail-test', { role: 'user', text: 'after' })).toBe(
+        true,
+      )
+      expect(store.loadChat('default', 'tail-test').map((m) => m.text)).toEqual(['after'])
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it('returns all messages when loadChat receives a negative or zero limit', () => {
+    const tmpDir = makeTempDir()
+    try {
+      const store = new ProjectStore(tmpDir)
+      store.ensureDefaultProject()
+      store.appendChatMessage('default', 'lim-test', { role: 'user', text: 'one' })
+      store.appendChatMessage('default', 'lim-test', { role: 'assistant', text: 'two' })
+      store.appendChatMessage('default', 'lim-test', { role: 'user', text: 'three' })
+      expect(store.loadChat('default', 'lim-test', -1).map((m) => m.text)).toEqual([
+        'one',
+        'two',
+        'three',
+      ])
+      expect(store.loadChat('default', 'lim-test', 0).map((m) => m.text)).toEqual([
+        'one',
+        'two',
+        'three',
+      ])
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+})

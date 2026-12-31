@@ -102,6 +102,14 @@ This document contains #key points from page 1.
     ])
   })
 
+  it('preserves # comments inside fenced code blocks', () => {
+    const code = '```bash\nx=1 # keep this comment\necho "ok"\n```'
+    const blocks = parseBlocks(code)
+    expect(blocks).toEqual([
+      { kind: 'code', language: 'bash', code: 'x=1 # keep this comment\necho "ok"' },
+    ])
+  })
+
   it('splits trailing question glued to last bullet', () => {
     const blocks = parseBlocks('- Alpha release\n- Beta release When do you want to ship?')
     expect(blocks).toEqual([

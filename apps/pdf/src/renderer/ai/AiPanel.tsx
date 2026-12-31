@@ -417,6 +417,8 @@ export function AiPanel({
   const pendingNewChatRef = useRef(false)
   /** true while an action changed the document in the current run (blocks a blind retry) */
   const mutatedThisRunRef = useRef(false)
+  /** buffered raw streaming text for live onDelta updates */
+  const streamBufferRef = useRef('')
   /** the user record of the in-flight run; persisted with its terminal assistant record */
   const pendingUserRef = useRef<{ text: string; attachments: readonly AttachmentMeta[] } | null>(
     null,
@@ -923,6 +925,7 @@ export function AiPanel({
     pendingStopRef.current = false
     pendingUserRef.current = null
     runAttachmentsRef.current = []
+    streamBufferRef.current = ''
   }
 
   /**
@@ -1116,8 +1119,18 @@ export function AiPanel({
             thinking: (last.thinking ?? '') + chunk,
           }))
         },
+        onDelta: (chunk) => {
+          setPhase('replying')
+          streamBufferRef.current += chunk
+          const { thinking, text } = extractThinking(streamBufferRef.current)
+          patchLast(() => ({
+            text,
+            ...(thinking ? { thinking } : {}),
+          }))
+        },
         onText: (raw) => {
           setPhase('replying')
+          streamBufferRef.current = raw
           const { thinking, text } = extractThinking(raw)
           patchLast((last) => ({
             text,
@@ -1182,21 +1195,27 @@ export function AiPanel({
           })
         },
         onTurnEnd: () => {
+          streamBufferRef.current = ''
           setPhase('thinking')
         },
-        onDone: ({ text, cancelled, turnLimit, stuck }) => {
+        onDone: ({ text, cancelled, turnLimit, stuck, truncated }) => {
+          const parsedDone = extractThinking(text)
+          const cleanText = parsedDone.text
           // The status line states a stop; the answer text stays the model's own
           // output (a localized "Stopped" inside the reply would be duplicated and
           // would freeze one locale into the saved transcript).
           const finalText = stuck
-            ? [text, tGlobal('aiStopped')].filter(Boolean).join('\n\n')
+            ? [cleanText, tGlobal('aiStopped')].filter(Boolean).join('\n\n')
             : turnLimit
-              ? [text, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
-              : text
+              ? [cleanText, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
+              : truncated && !cancelled
+                ? [cleanText, '(Response reached the token limit.)'].filter(Boolean).join('\n\n')
+                : cleanText
           const terminal = (last: ChatEntry): Partial<ChatEntry> => ({
             streaming: false,
             turnLimit,
             stuck,
+            ...(parsedDone.thinking && !last.thinking ? { thinking: parsedDone.thinking } : {}),
             ...(cancelled ? { status: 'stopped' as const } : {}),
             // only an empty non-stop reply needs a stand-in text
             text: finalText || (last.tools?.length || cancelled ? last.text : tGlobal('aiNoReply')),
@@ -1288,7 +1307,8 @@ export function AiPanel({
     chatIdsPromiseRef.current = resolved.catch(() => null)
     void resolved
       .then(async (ids) => {
-        chatRefIds.current = ids
+        // Do not overwrite chatRefIds if a Save As rebind already moved idsPathRef while resolving.
+        if (idsPathRef.current === filePath) chatRefIds.current = ids
         return loadTranscript()
       })
       .then(({ boundarySeq, split }) => {
@@ -1663,12 +1683,12 @@ export function AiPanel({
   }
 
   useEffect(() => {
-    if (preset?.text && isReady && historyState === 'ready' && !boundaryPending) {
+    if (preset?.text && isReady && historyState === 'ready' && !boundaryPending && !saveAsPending) {
       send(preset.text)
       onClearPreset?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset?.nonce, isReady, historyState, boundaryPending])
+  }, [preset?.nonce, isReady, historyState, boundaryPending, saveAsPending])
 
   useEffect(() => {
     return () => {
@@ -2018,43 +2038,48 @@ export function AiPanel({
                         />
                       )}
                     {entry.role === 'assistant' ? (
-                      <>
-                        {entry.text && <Markdown text={entry.text} />}
-                        {entry.status && (
-                          <div
-                            className="ai-msg-status"
-                            role={entry.status === 'failed' ? 'alert' : 'status'}
-                          >
-                            {entry.status === 'stopped' ? t('aiStopped') : t('aiFailed')}
-                          </div>
-                        )}
-                        {entry.text && (
-                          <div
-                            className={`ai-msg-actions${copiedIdx === `h${i}` ? ' has-active' : ''}`}
-                          >
-                            <button
-                              type="button"
-                              className={`ai-msg-action-btn${copiedIdx === `h${i}` ? ' copied' : ''}`}
-                              onClick={() => {
-                                void navigator.clipboard.writeText(entry.text)
-                                setCopiedIdx(`h${i}`)
-                                setTimeout(() => setCopiedIdx(null), 1500)
-                              }}
-                              aria-label={
-                                copiedIdx === `h${i}` ? 'Copied to clipboard' : 'Copy response'
-                              }
-                              title={copiedIdx === `h${i}` ? 'Copied to clipboard' : 'Copy'}
-                            >
-                              {copiedIdx === `h${i}` ? (
-                                <IconCheck size={13} />
-                              ) : (
-                                <IconCopy size={13} />
-                              )}
-                              <span>{copiedIdx === `h${i}` ? 'Copied' : 'Copy'}</span>
-                            </button>
-                          </div>
-                        )}
-                      </>
+                      (() => {
+                        const historicParsed = extractThinking(entry.text)
+                        return (
+                          <>
+                            {historicParsed.text && <Markdown text={historicParsed.text} />}
+                            {entry.status && (
+                              <div
+                                className="ai-msg-status"
+                                role={entry.status === 'failed' ? 'alert' : 'status'}
+                              >
+                                {entry.status === 'stopped' ? t('aiStopped') : t('aiFailed')}
+                              </div>
+                            )}
+                            {historicParsed.text && (
+                              <div
+                                className={`ai-msg-actions${copiedIdx === `h${i}` ? ' has-active' : ''}`}
+                              >
+                                <button
+                                  type="button"
+                                  className={`ai-msg-action-btn${copiedIdx === `h${i}` ? ' copied' : ''}`}
+                                  onClick={() => {
+                                    void navigator.clipboard.writeText(historicParsed.text)
+                                    setCopiedIdx(`h${i}`)
+                                    setTimeout(() => setCopiedIdx(null), 1500)
+                                  }}
+                                  aria-label={
+                                    copiedIdx === `h${i}` ? 'Copied to clipboard' : 'Copy response'
+                                  }
+                                  title={copiedIdx === `h${i}` ? 'Copied to clipboard' : 'Copy'}
+                                >
+                                  {copiedIdx === `h${i}` ? (
+                                    <IconCheck size={13} />
+                                  ) : (
+                                    <IconCopy size={13} />
+                                  )}
+                                  <span>{copiedIdx === `h${i}` ? 'Copied' : 'Copy'}</span>
+                                </button>
+                              </div>
+                            )}
+                          </>
+                        )
+                      })()
                     ) : (
                       <>
                         {entry.text}

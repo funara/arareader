@@ -1,7 +1,9 @@
 import { parseDocx } from '@arareader/docx-engine'
+import { loadOfficeArchive } from './office-archive'
 
 /** flatten a parsed docx into readable text (structure markers preserved) */
 export async function docxToText(bytes: Uint8Array): Promise<string> {
+  await loadOfficeArchive(bytes, 'docx')
   const doc = await parseDocx(new Uint8Array(bytes))
   const lines: string[] = []
   for (const block of doc.blocks) {

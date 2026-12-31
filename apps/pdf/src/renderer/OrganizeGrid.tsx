@@ -102,6 +102,7 @@ export function OrganizeGrid({
   onSelect,
   onClose,
   onRotate,
+  onRotatePages,
   onDelete,
   onInsertBlank,
   onDuplicate,
@@ -121,6 +122,7 @@ export function OrganizeGrid({
   onSelect: (next: Set<number>) => void
   onClose: () => void
   onRotate: (origIdx: number, dir: 90 | -90) => void
+  onRotatePages?: (origIndices: number[], dir: 90 | -90) => void
   onDelete: (origIndices: number[]) => void
   onInsertBlank: (afterOrigIdx: number) => void
   onDuplicate: (origIndices: number[]) => void
@@ -252,7 +254,9 @@ export function OrganizeGrid({
   }
 
   const rotateSelected = (dir: 90 | -90): void => {
-    for (const origIdx of selectedOrig) onRotate(origIdx, dir)
+    if (selectedOrig.length === 0) return
+    if (onRotatePages) onRotatePages(selectedOrig, dir)
+    else for (const origIdx of selectedOrig) onRotate(origIdx, dir)
   }
 
   return (

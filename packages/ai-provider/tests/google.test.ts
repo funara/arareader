@@ -88,6 +88,22 @@ describe('Gemini stream chunk absorption', () => {
     ])
   })
 
+  it('assigns distinct IDs to parallel calls for the same tool', () => {
+    const absorbed = absorbGoogleChunk({
+      candidates: [
+        {
+          content: {
+            parts: [
+              { functionCall: { name: 'read_pages', args: { start: 1 } } },
+              { functionCall: { name: 'read_pages', args: { start: 5 } } },
+            ],
+          },
+        },
+      ],
+    })
+    expect(absorbed.toolCalls.map((c) => c.id)).toEqual(['call_read_pages', 'call_read_pages_2'])
+  })
+
   it('maps the Gemini token cap onto the agent stop reason', () => {
     expect(normalizeGoogleStopReason('MAX_TOKENS')).toBe('max_tokens')
     expect(normalizeGoogleStopReason('STOP')).toBe('STOP')

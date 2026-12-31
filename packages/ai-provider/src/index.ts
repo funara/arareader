@@ -23,6 +23,7 @@ export {
   mergeAiSettings,
   redactAiSettings,
   resolveAiSettings,
+  sameUrlOrigin,
   sanitizeCustomBaseUrl,
 } from './providers'
 export { chatForProvider } from './chat'

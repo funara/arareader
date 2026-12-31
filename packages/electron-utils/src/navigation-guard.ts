@@ -26,6 +26,15 @@ export function installNavigationGuard(app: App): void {
     contents.on('will-navigate', (event) => {
       if (event.url !== contents.getURL()) event.preventDefault()
     })
+    contents.on('will-redirect', (event) => {
+      if (event.url !== contents.getURL()) event.preventDefault()
+    })
+    contents.on('will-frame-navigate', (event) => {
+      if (event.url !== contents.getURL()) event.preventDefault()
+    })
+    contents.on('will-attach-webview', (event) => {
+      event.preventDefault()
+    })
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   })
 }

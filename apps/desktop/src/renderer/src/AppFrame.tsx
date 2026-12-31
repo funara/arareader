@@ -23,6 +23,15 @@ export function AppFrame({ initialTheme }: { initialTheme: UiTheme }) {
     return () => media.removeEventListener('change', sync)
   }, [])
 
+  useEffect(() => {
+    const onThemeChanged = (event: Event) => {
+      const next = (event as CustomEvent<UiTheme>).detail
+      if (next === 'light' || next === 'dark' || next === 'system') setTheme(next)
+    }
+    window.addEventListener('arareader-theme-changed', onThemeChanged)
+    return () => window.removeEventListener('arareader-theme-changed', onThemeChanged)
+  }, [])
+
   const isDarkTheme = theme === 'dark' || (theme === 'system' && systemDark)
 
   const changeTheme = (next: UiTheme) => {

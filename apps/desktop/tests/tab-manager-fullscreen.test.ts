@@ -70,4 +70,16 @@ describe('Read mode fullscreen transitions', () => {
     manager.activateTab('home')
     expect(win.requests).toEqual([true])
   })
+
+  it('resets readFullscreenOwned cleanly without wedging when already un-fullscreened', () => {
+    const win = new DelayedWindow()
+    const manager = new TabManager(win as unknown as BrowserWindow, () => {})
+    manager.openPdfTab('third.pdf')
+    manager.setReadingFor(3, true)
+    // Simulate OS exiting fullscreen without firing leave-full-screen before tab switch
+    win.fullscreen = false
+    manager.activateTab('home')
+    expect(win.requests).toEqual([true])
+    expect(manager.hasClosingTabs()).toBe(false)
+  })
 })

@@ -54,7 +54,7 @@ function EditItem({
   node: OutlineEditNode
   path: number[]
   onEdit: (path: number[], op: OutlineEditOp) => void
-  onGo: (n: OutlineNode) => void
+  onGo: (n: OutlineEditNode) => void
 }): ReactElement {
   const actions: [OutlineEditOp, string, string][] = [
     ['up', '↑', 'outlineUp'],
@@ -97,11 +97,13 @@ function EditItem({
 export function OutlinePanel({
   outline,
   onGoToDest,
+  onGoToPage,
   draft,
   onEdit,
 }: {
   outline: OutlineNode[]
   onGoToDest: (dest: unknown) => void
+  onGoToPage?: (pageIndex: number) => void
   /** Present while the bookmark editor is open: the tree being edited */
   draft?: OutlineEditNode[]
   onEdit?: (path: number[], op: OutlineEditOp) => void
@@ -112,11 +114,15 @@ export function OutlinePanel({
     if (n.url) window.open(n.url, '_blank')
     else if (n.dest != null) onGoToDest(n.dest)
   }
+  const onGoEdit = (n: OutlineEditNode) => {
+    if (n.uri) window.open(n.uri, '_blank')
+    else onGoToPage?.(n.pageIndex)
+  }
   if (draft && onEdit) {
     return (
       <div className="pdf-outline">
         {draft.map((node, i) => (
-          <EditItem key={i} node={node} path={[i]} onEdit={onEdit} onGo={onGo} />
+          <EditItem key={i} node={node} path={[i]} onEdit={onEdit} onGo={onGoEdit} />
         ))}
         {draft.length === 0 && <div className="pdf-outline-empty">{t('outlineAdd')}</div>}
       </div>

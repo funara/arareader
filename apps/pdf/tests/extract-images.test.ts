@@ -231,4 +231,75 @@ describe('collectEmbeddedImages', () => {
     expect(images).toEqual([])
     expect(skipped).toBe(0)
   })
+
+  it('bounds Flate decompression to the declared bitmap size and skips bombs', async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage([300, 300])
+    const bomb = new Uint8Array(deflateSync(Buffer.alloc(2 * 1024 * 1024, 0x41)))
+    attach(
+      doc,
+      'Bomb',
+      { Subtype: 'Image', Filter: 'FlateDecode', Width: 1, Height: 1, ...RGB },
+      bomb,
+    )
+    const { images, skipped } = await collectEmbeddedImages(
+      await doc.save({ useObjectStreams: false }),
+    )
+    expect(images).toEqual([])
+    expect(skipped).toBe(1)
+  })
+
+  it('skips Flate images with array DecodeParms specifying a predictor > 1', async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage([300, 300])
+    const { raw } = rgbPixels()
+    attach(
+      doc,
+      'ArrPred',
+      {
+        Subtype: 'Image',
+        Filter: doc.context.obj(['FlateDecode']),
+        DecodeParms: doc.context.obj([doc.context.obj({ Predictor: 2 })]),
+        Width: 2,
+        Height: 1,
+        ...RGB,
+      },
+      new Uint8Array(deflateSync(raw)),
+    )
+    const { images, skipped } = await collectEmbeddedImages(
+      await doc.save({ useObjectStreams: false }),
+    )
+    expect(images).toEqual([])
+    expect(skipped).toBe(1)
+  })
+
+  it('extracts images from inherited /Resources on the parent /Pages node', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 300])
+    const { packed } = rgbPixels()
+    const stream = doc.context.stream(packed, {
+      Subtype: 'Image',
+      Filter: 'FlateDecode',
+      Width: 2,
+      Height: 1,
+      ...RGB,
+    }) as PDFRawStream
+    const ref = doc.context.register(stream)
+    const parent = doc.context.lookup(
+      page.node.get(PDFName.of('Parent'))!,
+    ) as import('pdf-lib').PDFDict
+    parent.set(
+      PDFName.of('Resources'),
+      doc.context.obj({ XObject: doc.context.obj({ Inherited: ref }) }),
+    )
+    page.node.delete(PDFName.of('Resources'))
+
+    const { images, skipped } = await collectEmbeddedImages(
+      await doc.save({ useObjectStreams: false }),
+    )
+    expect(skipped).toBe(0)
+    expect(images).toHaveLength(1)
+    expect(images[0]!.name).toBe('Inherited')
+    expect(images[0]!.pages).toEqual([1])
+  })
 })

@@ -96,6 +96,13 @@ function manualDownloadNotice(): void {
 }
 
 export function checkForUpdates(): void {
+  if (
+    currentUpdateState.status === 'checking' ||
+    currentUpdateState.status === 'downloading' ||
+    currentUpdateState.status === 'downloaded'
+  ) {
+    return
+  }
   if (!updaterActive) {
     if (!app.isPackaged && process.env.ARAREADER_FAKE_UPDATE) {
       triggerFakeUpdate(process.env.ARAREADER_FAKE_UPDATE)
@@ -137,6 +144,7 @@ export async function fetchChangelog(): Promise<ChangelogEntry[]> {
         'User-Agent': 'ARAReader',
         Accept: 'application/vnd.github.v3+json',
       },
+      signal: AbortSignal.timeout(10_000),
     })
     if (!res.ok) {
       throw new Error(`GitHub API returned ${res.status}`)
@@ -221,8 +229,19 @@ export async function initAutoUpdater(_getWindow?: () => BrowserWindow | null): 
   // A generic static feed replaces the provider electron-builder packaged.
   const feedUrl = araUpdateUrl()
   if (feedUrl) {
-    log('using static update feed:', feedUrl)
-    autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl })
+    let validFeed: URL | null = null
+    try {
+      const parsed = new URL(feedUrl)
+      if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) validFeed = parsed
+    } catch {
+      validFeed = null
+    }
+    if (validFeed) {
+      log('using static update feed:', validFeed.toString())
+      autoUpdater.setFeedURL({ provider: 'generic', url: validFeed.toString() })
+    } else {
+      log('ignoring unsafe ARAREADER_UPDATE_URL override (requires https without credentials)')
+    }
   }
   autoUpdater.on('checking-for-update', () => {
     log('checking for update...')

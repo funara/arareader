@@ -390,7 +390,11 @@ export function EditPdfLayer({
     const baseBox = displayBox(base.rect)
     const pad = existing ? textBoxPadding(base.fontSize) : ORIG_PAD
     const fontSize = clampFont(base.fontSize)
-    const fontChoice = existing?.fontChoice ?? existing?.fontFamily ?? 'original'
+    const fontChoice: TextFontChoice =
+      existing?.fontChoice ??
+      (existing && !existing.fontName && !existing.embeddedFont && existing.fontFamily
+        ? existing.fontFamily
+        : 'original')
     const { family: fontFamily, fontName, embeddedFont } = fontForChoice(originalFont, fontChoice)
     const initEmbedded = activeEmbeddedFontFor({
       bold: base.bold,
@@ -839,7 +843,7 @@ export function EditPdfLayer({
     setImageDrag(null)
     setImageResize(null)
     setSelectedId(null)
-  }, [pageNo])
+  }, [doc, pageNo])
 
   // Keyboard actions when an image is selected (copy, duplicate, delete)
   useEffect(() => {
@@ -1278,7 +1282,7 @@ export function EditPdfLayer({
 
       {/* Discovery is still running for this page: a small cue in the page's top-right corner,
           pointer-transparent so the text and image hit boxes stay usable underneath */}
-      {editMode && isScanning && (
+      {interactive && isScanning && (
         <div className="pdf-content-scanning" role="status" title={t('loading')}>
           <span className="pdf-content-spinner" aria-hidden="true" />
         </div>

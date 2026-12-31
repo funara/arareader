@@ -379,8 +379,14 @@ async function collectFields(deps: PdfSkillDeps): Promise<FieldEntry[]> {
 
 async function listFormFields(deps: PdfSkillDeps): Promise<ToolExecution> {
   const fields = await collectFields(deps)
+  const pendingEdits = deps.formEdits()
   const lines = fields.map((f) => {
-    const value = f.widget.fieldValue
+    const pending = pendingEdits.get(f.name)
+    const value = pending
+      ? pending.kind === 'checkbox'
+        ? pending.checked
+        : (pending.value ?? '')
+      : f.widget.fieldValue
     const shown = f.kind === 'checkbox' ? String(value === true) : String(value ?? '')
     return `- ${f.name} (${f.kind}) = "${shown}"${f.widget.readOnly ? ' [read-only]' : ''}`
   })
@@ -418,10 +424,10 @@ async function fillFormField(
   if (kind === 'checkbox') {
     const checked = CHECKBOX_ALIASES.has(raw.toLowerCase())
     deps.applyFormEdit({ name, kind, checked })
-    return { output: `Checked "${name}"`, summary, mutated: true }
+    return { output: checked ? `Checked "${name}"` : `Unchecked "${name}"`, summary, mutated: true }
   }
-  if (raw === '') return err(`Empty value for "${name}"`, summary)
   if (kind === 'radio' || kind === 'choice') {
+    if (raw === '') return err(`Empty value for "${name}"`, summary)
     const options = (field.widget.options ?? []).map((o) => String(o.exportValue))
     if (options.length > 0 && !options.includes(raw)) {
       return err(
@@ -433,7 +439,11 @@ async function fillFormField(
     return { output: `Set "${name}" to "${raw}"`, summary, mutated: true }
   }
   deps.applyFormEdit({ name, kind: 'text', value: raw })
-  return { output: `Set "${name}" to "${raw}"`, summary, mutated: true }
+  return {
+    output: raw === '' ? `Cleared "${name}"` : `Set "${name}" to "${raw}"`,
+    summary,
+    mutated: true,
+  }
 }
 
 /** Validate a 1-based page number; returns the original page index or an error */
@@ -455,13 +465,21 @@ async function readPages(
   const doc = deps.doc()
   if (!doc) return err('Document not ready', t('aiToolReadPages', { start: '?', end: '?' }))
   const start = Number(input.start)
-  const end = Math.min(Number(input.end ?? start), start + 9)
+  const rawEnd = input.end === undefined ? start : Number(input.end)
+  const end = Math.min(rawEnd, start + 9)
   const summary = t('aiToolReadPages', { start, end })
-  if (!Number.isInteger(start) || start < 1 || end < start || start > doc.numPages) {
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(rawEnd) ||
+    start < 1 ||
+    rawEnd < start ||
+    start > doc.numPages
+  ) {
     return err(`Invalid page range (document has ${doc.numPages} pages)`, summary)
   }
   let out = ''
   for (let n = start; n <= Math.min(end, doc.numPages); n++) {
+    if (deps.isDeleted(n - 1)) continue
     const page = await doc.getPage(n)
     const content = await page.getTextContent()
     let text = ''
@@ -493,11 +511,16 @@ async function searchText(
   const indexPromise = deps.searchIndex()
   if (!indexPromise) return err('Document not ready', t('aiToolSearch', { query, count: 0 }))
   const index = await indexPromise
-  const matches = searchInIndex(index, query)
+  const matches = searchInIndex(index, query).filter((m) => !deps.isDeleted(m.pageIndex))
   const lines: string[] = []
+  const nextFromByPage = new Map<number, number>()
+  const lowerQuery = query.toLowerCase()
   for (const m of matches.slice(0, MAX_MATCHES)) {
     const entry = index[m.pageIndex]!
-    const pos = entry.lower.indexOf(query.toLowerCase())
+    const cursor = nextFromByPage.get(m.pageIndex) ?? 0
+    const found = entry.lower.indexOf(lowerQuery, cursor)
+    const pos = found >= 0 ? found : Math.max(0, entry.lower.indexOf(lowerQuery))
+    if (found >= 0) nextFromByPage.set(m.pageIndex, found + Math.max(1, lowerQuery.length))
     const from = Math.max(0, pos - 40)
     const snippet = entry.text.slice(from, pos + query.length + 40).replace(/\s+/g, ' ')
     lines.push(`Page ${m.pageIndex + 1}: …${snippet}…`)
@@ -573,7 +596,7 @@ async function markupText(
   }
   const index = await indexPromise
 
-  let matches = searchInIndex(index, query)
+  let matches = searchInIndex(index, query).filter((m) => !deps.isDeleted(m.pageIndex))
   if (Number.isInteger(pageFilter)) matches = matches.filter((m) => m.pageIndex === pageFilter - 1)
   if (matches.length === 0) {
     return err(

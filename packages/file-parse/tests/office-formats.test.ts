@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
-import { parseFileToText, pptxToText, xlsxToText } from '../src/index'
+import { docxToText, parseFileToText, pptxToText, xlsxToText } from '../src/index'
 import {
   buildDocxFixture,
   buildPptxFixture,
@@ -18,6 +18,17 @@ describe('parseFileToText: docx', () => {
     expect(result.text).toContain('First paragraph hello docx')
     expect(result.text).toContain('Metric | Value')
     expect(result.text).toContain('Revenue | 100')
+  })
+
+  it('rejects a docx ZIP bomb even when declared uncompressedSize is falsified', async () => {
+    const zip = new JSZip()
+    zip.file('word/document.xml', '<w:document><w:body/></w:document>')
+    zip.file('word/media/bomb.bin', 'x'.repeat(32 * 1024 * 1024))
+    const archive = await buildArchiveWithLiedUncompressedSizes(zip, ['word/media/bomb.bin'])
+
+    await expect(docxToText(archive)).rejects.toThrow(
+      /docx rejected: entry .* exceeds the 16777216 byte limit/,
+    )
   })
 })
 
@@ -85,6 +96,42 @@ describe('parseFileToText: xlsx', () => {
     await expect(xlsxToText(archive)).rejects.toThrow(
       /xlsx rejected: total uncompressed data exceeds the 67108864 byte limit/,
     )
+  })
+
+  it('rejects sparse high-column cell references that would exhaust memory', async () => {
+    const zip = new JSZip()
+    zip.file(
+      'xl/workbook.xml',
+      '<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    )
+    zip.file(
+      'xl/_rels/workbook.xml.rels',
+      '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    )
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<worksheet><sheetData><row r="1"><c r="ZZZZZZ1"><v>1</v></c></row></sheetData></worksheet>',
+    )
+    const archive = await zip.generateAsync({ type: 'uint8array' })
+    await expect(xlsxToText(archive)).rejects.toThrow(/cell column exceeds limit/)
+  })
+
+  it('normalizes relative ../ and ./ worksheet relationship targets', async () => {
+    const zip = new JSZip()
+    zip.file(
+      'xl/workbook.xml',
+      '<workbook><sheets><sheet name="Rel" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    )
+    zip.file(
+      'xl/_rels/workbook.xml.rels',
+      '<Relationships><Relationship Id="rId1" Target="../xl/worksheets/sheet1.xml"/></Relationships>',
+    )
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<worksheet><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>',
+    )
+    const text = await xlsxToText(await zip.generateAsync({ type: 'uint8array' }))
+    expect(text).toContain('# Rel\n42')
   })
 })
 

@@ -51,8 +51,18 @@ function parseEnvFile(text: string): Record<string, string> {
   return out
 }
 
+let packagedMode = false
+
+export function setServiceConfigPackaged(packaged: boolean): void {
+  packagedMode = packaged
+  fileCache = null
+}
+
 function envFileCandidates(): string[] {
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
+  if (packagedMode) {
+    return resourcesPath ? [join(resourcesPath, '.env')] : []
+  }
   return [
     join(process.cwd(), '.env'),
     ...(resourcesPath ? [join(resourcesPath, '.env')] : []),
@@ -119,4 +129,5 @@ export function araUpdateUrl(): string {
 /** Drop the cached .env read so the next lookup re-reads (tests only). */
 export function resetServiceConfigForTests(): void {
   fileCache = null
+  packagedMode = false
 }

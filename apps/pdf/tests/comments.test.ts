@@ -143,6 +143,26 @@ describe('annotationsToRows', () => {
     // excerpt of 200 x's trims to 80 chars plus the ellipsis
     expect(rows[1]!.excerpt).toHaveLength(81)
   })
+
+  it('reads pdf.js contentsObj/titleObj and drops Text icon name from match identity', () => {
+    const rows = annotationsToRows(
+      [
+        {
+          subtype: 'Text',
+          rect: [10, 78, 32, 100],
+          contentsObj: { str: '  Saved note  ' },
+          titleObj: { str: 'Reviewer ' },
+          name: 'Comment',
+        },
+      ],
+      0,
+      label,
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.excerpt).toBe('Reviewer: Saved note')
+    expect(rows[0]!.match.contents).toBe('Saved note')
+    expect(rows[0]!.match.name).toBe('')
+  })
 })
 
 describe('deleteAnnotsBytes', () => {
@@ -208,5 +228,40 @@ describe('deleteAnnotsBytes', () => {
     expect(
       annots?.lookup(0, PDFDict)?.lookupMaybe(PDFName.of('Subtype'), PDFName)?.decodeText(),
     ).toBe('Widget')
+  })
+
+  it('matches pdf.js 22x22 normalized Text rect against saved 20x18 rect and removes linked Popup', async () => {
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([300, 300])
+    const popupRef = doc.context.register(
+      doc.context.obj({
+        Type: 'Annot',
+        Subtype: 'Popup',
+        Rect: [30, 60, 150, 120],
+      }),
+    )
+    const textRef = doc.context.register(
+      doc.context.obj({
+        Type: 'Annot',
+        Subtype: 'Text',
+        Rect: [10, 82, 30, 100],
+        Contents: PDFString.of('  Saved note  '),
+        NM: PDFString.of('nm-123'),
+        Popup: popupRef,
+      }),
+    )
+    page.node.set(PDFName.of('Annots'), doc.context.obj([textRef, popupRef]))
+    const bytes = await doc.save({ useObjectStreams: false })
+
+    const out = await deleteAnnotsBytes(bytes, [
+      {
+        pageIndex: 0,
+        subtype: 'Text',
+        rect: [10, 78, 32, 100],
+        contents: 'Saved note',
+        name: '',
+      },
+    ])
+    expect(await annotCount(out)).toBe(0)
   })
 })

@@ -32,7 +32,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import type {
   ChatMeta,
   ChatMessage,
@@ -113,6 +113,44 @@ function atomicWriteText(filePath: string, content: string): void {
     }
     throw err
   }
+}
+
+function normalizeFileKey(filePath: string): string {
+  const resolved = resolve(filePath)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+function lookupByPath<T>(map: Record<string, T> | undefined, filePath: string): T | undefined {
+  if (!map) return undefined
+  if (Object.hasOwn(map, filePath)) return map[filePath]
+  if (process.platform !== 'win32') return undefined
+  const target = normalizeFileKey(filePath)
+  for (const [key, value] of Object.entries(map)) {
+    if (normalizeFileKey(key) === target) return value
+  }
+  return undefined
+}
+
+function appendJsonlWithNewlineGuard(filePath: string, lines: string): void {
+  let prefix = ''
+  if (existsSync(filePath)) {
+    try {
+      const size = statSync(filePath).size
+      if (size > 0) {
+        const fd = openSync(filePath, 'r')
+        try {
+          const tail = Buffer.alloc(1)
+          const read = readSync(fd, tail, 0, 1, size - 1)
+          if (read === 1 && tail[0] !== 0x0a) prefix = '\n'
+        } finally {
+          closeSync(fd)
+        }
+      }
+    } catch {
+      // Fall back to direct append if the tail byte cannot be inspected
+    }
+  }
+  appendFileSync(filePath, prefix + lines, 'utf8')
 }
 
 /** Atomic JSON write using the same rename/retry path as transcript snapshots. */
@@ -403,7 +441,7 @@ export class ProjectStore {
   /** Gets the chatId from the mapping; falls back to the path hash without registering. */
   chatIdForPath(filePath: string): string {
     const index = this.readIndex()
-    return index.chatIdByPath?.[filePath] ?? ProjectStore.chatIdForFile(filePath)
+    return lookupByPath(index.chatIdByPath, filePath) ?? ProjectStore.chatIdForFile(filePath)
   }
 
   /**
@@ -420,7 +458,7 @@ export class ProjectStore {
   } {
     const projectId = this.resolveProjectForFile(filePath)
     const index = this.readIndex(true)
-    const mapped = index.chatIdByPath?.[filePath]
+    const mapped = lookupByPath(index.chatIdByPath, filePath)
     if (mapped) {
       const boundarySeq = this.boundaryFromIndex(index, projectId, mapped)
       if (boundarySeq > (index.chatBoundaryByChatId?.[mapped] ?? 0)) {
@@ -592,7 +630,7 @@ export class ProjectStore {
       ensureDir(this.chatsDir(projectId))
       const buf = this.pendingFirstWrite.get(key) ?? []
       const lines = [...buf, record].map((r) => JSON.stringify(r) + '\n').join('')
-      appendFileSync(this.chatPath(projectId, chatId), lines, 'utf8')
+      appendJsonlWithNewlineGuard(this.chatPath(projectId, chatId), lines)
       this.pendingFirstWrite.delete(key)
       return true
     } catch (err) {
@@ -627,7 +665,8 @@ export class ProjectStore {
     }
     // Sort by seq and take the most recent `limit` entries; copy-retry metadata is store-private.
     messages.sort((a, b) => a.seq - b.seq)
-    return messages.slice(-limit).map(publicChatMessage)
+    const sliced = Number.isInteger(limit) && limit > 0 ? messages.slice(-limit) : messages
+    return sliced.map(publicChatMessage)
   }
 
   /**
@@ -714,7 +753,7 @@ export class ProjectStore {
               : 0
           mergedActiveStartSeq = sourceStartSeq + (activeIndex < 0 ? moved.length : activeIndex)
           const lines = moved.map((m) => JSON.stringify({ ...m, seq: seq++ }) + '\n').join('')
-          if (lines) appendFileSync(newPath, lines, 'utf8')
+          if (lines) appendJsonlWithNewlineGuard(newPath, lines)
           unlinkSync(oldPath)
           mergedMaxSeq = seq - 1
           didMove = true

@@ -58,4 +58,11 @@ describe('shared SSE reader', () => {
       expect(received).toEqual(['complete', 'trailing'])
     },
   )
+
+  it('joins multiple data: lines inside one SSE event with newlines', async () => {
+    const received: string[] = []
+    const body = 'data: {"part":\ndata: "hello"}\n\ndata: done\n\n'
+    await readSseStream(new Response(body), (data) => received.push(data))
+    expect(received).toEqual(['{"part":\n"hello"}', 'done'])
+  })
 })

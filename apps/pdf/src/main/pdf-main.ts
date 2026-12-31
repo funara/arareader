@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, watch } from 'node:fs'
 import type { FSWatcher } from 'node:fs'
-import { link, lstat, readFile, unlink } from 'node:fs/promises'
+import { link, lstat, open, readFile, unlink } from 'node:fs/promises'
 import { dirname, join, basename, extname } from 'node:path'
 import { BrowserWindow, WebContentsView, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import type { WebContents } from 'electron'
@@ -442,8 +442,27 @@ async function publishPngNoClobber(
       await link(temp, target)
       session.published.push({ path: target, dev, ino })
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+      const code = (err as NodeJS.ErrnoException).code
+      if (code === 'EEXIST') {
         throw new Error(`pdf: file already exists: ${target}`, { cause: err })
+      }
+      // FAT32/exFAT and some SMB/WebDAV mounts do not support hard links; fall back to O_CREAT|O_EXCL.
+      if (code === 'EPERM' || code === 'ENOTSUP' || code === 'EXDEV' || code === 'ENOSYS') {
+        let fh
+        try {
+          fh = await open(target, 'wx')
+          await fh.writeFile(bytes)
+        } catch (openErr) {
+          if ((openErr as NodeJS.ErrnoException).code === 'EEXIST') {
+            throw new Error(`pdf: file already exists: ${target}`, { cause: openErr })
+          }
+          throw openErr
+        } finally {
+          await fh?.close()
+        }
+        const stat = await lstat(target, { bigint: true })
+        session.published.push({ path: target, dev: stat.dev, ino: stat.ino })
+        return
       }
       throw err
     }
@@ -574,6 +593,10 @@ export function setPdfOpenPathHandler(handler: ((filePath: string) => void) | nu
 
 export function pdfIsDirty(webContentsId: number): boolean {
   return dirtyByWc.has(webContentsId)
+}
+
+export function isPdfPathGranted(webContentsId: number, filePath: string): boolean {
+  return allowedByWc.get(webContentsId)?.has(filePath) === true
 }
 
 /**
@@ -1019,6 +1042,22 @@ function registerPdfIpc(): void {
     },
   )
 
+  const isValidOutlineNodes = (items: unknown, depth = 0): boolean => {
+    if (!Array.isArray(items) || depth > 32) return false
+    return items.every(
+      (n) =>
+        Boolean(n) &&
+        typeof n === 'object' &&
+        typeof (n as { title?: unknown }).title === 'string' &&
+        typeof (n as { pageIndex?: unknown }).pageIndex === 'number' &&
+        Number.isInteger((n as { pageIndex: number }).pageIndex) &&
+        ((n as { uri?: unknown }).uri === undefined ||
+          typeof (n as { uri?: unknown }).uri === 'string') &&
+        ((n as { children?: unknown }).children === undefined ||
+          isValidOutlineNodes((n as { children?: unknown }).children, depth + 1)),
+    )
+  }
+
   ipcMain.handle(
     PDF_CHANNELS.setOutline,
     async (e, request: SetOutlineRequest): Promise<SetOutlineResult> => {
@@ -1026,15 +1065,7 @@ function registerPdfIpc(): void {
       if (
         typeof path !== 'string' ||
         !allowedByWc.get(e.sender.id)?.has(path) ||
-        !Array.isArray(nodes) ||
-        nodes.some(
-          (n) =>
-            !n ||
-            typeof n.title !== 'string' ||
-            typeof n.pageIndex !== 'number' ||
-            !Number.isInteger(n.pageIndex) ||
-            (n.children !== undefined && !Array.isArray(n.children)),
-        )
+        !isValidOutlineNodes(nodes)
       ) {
         return { ok: false, error: 'pdf: wrong outline request for this view' }
       }

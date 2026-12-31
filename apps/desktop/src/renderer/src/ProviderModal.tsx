@@ -687,6 +687,7 @@ export function ProviderModal({
       const sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches
       document.documentElement.dataset.theme = sysDark ? 'dark' : 'light'
     }
+    window.dispatchEvent(new CustomEvent('arareader-theme-changed', { detail: nextTheme }))
   }
 
   const saveAll = useCallback(async () => {
@@ -706,8 +707,10 @@ export function ProviderModal({
     try {
       const stored = currentRef.current ?? (await window.readerAi.getSettings())
       const canSaveCustom = isHttpUrl(baseUrl) && Boolean(model.trim())
+      const nextProvider =
+        choice === 'custom' && !canSaveCustom && activeSection !== 'ai' ? stored.provider : choice
       const nextAi: AiSettings = {
-        provider: choice,
+        provider: nextProvider,
         providers: {
           google:
             choice === 'google'

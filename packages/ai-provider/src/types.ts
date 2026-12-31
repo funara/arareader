@@ -14,6 +14,8 @@ export interface AiProviderConfig {
   apiKey?: string
   /** Indicates to the renderer that an API key is stored in settings without exposing the plaintext key */
   hasApiKey?: boolean
+  /** Write-only hint accepted by mergeAiSettings to explicitly clear a stored key */
+  clearApiKey?: boolean
 }
 
 export interface AiModelMeta {

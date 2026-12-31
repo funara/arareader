@@ -99,6 +99,7 @@ async function harness(visList: number[], saved = true) {
     setExtractInvalid: vi.fn(),
     setExtractDlg: vi.fn(),
     opFailed: vi.fn(),
+    readOnly: false,
     doc: {},
     loadDoc,
     window: { pdfApi: api },

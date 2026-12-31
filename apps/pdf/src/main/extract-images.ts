@@ -50,15 +50,14 @@ const MAX_DEPTH = 4
 
 /** /Filter as a list of names, accepting both the single-name and array forms */
 function filtersOf(dict: PDFDict, ctx: PDFDocument['context']): string[] {
-  const single = ctx.lookupMaybe(dict.get(PDFName.of('Filter')), PDFName)
-  if (single) return [single.decodeText()!]
-  const list = ctx.lookupMaybe(dict.get(PDFName.of('Filter')), PDFArray)
-  if (!list) return []
+  const raw = ctx.lookup(dict.get(PDFName.of('Filter')))
+  if (raw instanceof PDFName) return [raw.decodeText()!]
+  if (!(raw instanceof PDFArray)) return []
   const out: string[] = []
-  for (let i = 0; i < list.size(); i++) {
-    const name = ctx.lookupMaybe(list.get(i), PDFName)
+  for (let i = 0; i < raw.size(); i++) {
+    const name = ctx.lookup(raw.get(i))
     // A filter list is names; anything else is not a stream this module wrote bytes for
-    if (!name) return []
+    if (!(name instanceof PDFName)) return []
     out.push(name.decodeText()!)
   }
   return out
@@ -139,7 +138,11 @@ function flateToBitmap(stream: PDFRawStream, ctx: PDFDocument['context']): Uint8
   // Anything beyond a single Flate pass is not this decoder's business
   if (filters.length !== 1 || filters[0] !== 'FlateDecode') return null
 
-  const parms = ctx.lookupMaybe(dict.get(PDFName.of('DecodeParms')), PDFDict)
+  const rawParms = ctx.lookup(dict.get(PDFName.of('DecodeParms')))
+  const firstParm =
+    rawParms instanceof PDFArray && rawParms.size() > 0 ? ctx.lookup(rawParms.get(0)) : undefined
+  const parms =
+    rawParms instanceof PDFDict ? rawParms : firstParm instanceof PDFDict ? firstParm : undefined
   // Predictor > 1 means rows arrive pre-filtered, the shape of an embedded PNG; inflating that
   // without implementing the filters would give plausible-looking garbage
   const predictor = ctx.lookupMaybe(parms?.get(PDFName.of('Predictor')), PDFNumber)?.asNumber() ?? 1
@@ -157,15 +160,20 @@ function flateToBitmap(stream: PDFRawStream, ctx: PDFDocument['context']): Uint8
   if (bpc !== 8 || !width || !height || width <= 0 || height <= 0) return null
   if (width * height > MAX_PIXELS) return null
 
+  const channels = cs === 'DeviceGray' ? 1 : 3
+  const expectedLen = width * height * channels
+  if (!Number.isSafeInteger(expectedLen) || expectedLen <= 0 || expectedLen > MAX_PIXELS * 3) {
+    return null
+  }
+
   let decoded: Uint8Array
   try {
-    decoded = inflateSync(stream.contents)
+    decoded = inflateSync(stream.contents, { maxOutputLength: expectedLen })
   } catch {
     return null
   }
-  const channels = cs === 'DeviceGray' ? 1 : 3
   // Exact: surplus bytes mean the stream is not the colour data this encoder assumes
-  if (decoded.length !== width * height * channels) return null
+  if (decoded.length !== expectedLen) return null
 
   return bmpEncode(decoded, width, height, cs === 'DeviceGray')
 }
@@ -227,7 +235,7 @@ export async function collectEmbeddedImages(bytes: Uint8Array): Promise<Embedded
   const skipped = { count: 0 }
 
   pdfDoc.getPages().forEach((page, i) => {
-    const resources = ctx.lookupMaybe(page.node.get(PDFName.of('Resources')), PDFDict)
+    const resources = page.node.Resources()
     walkXObjects(
       ctx,
       resources?.lookupMaybe(PDFName.of('XObject'), PDFDict),

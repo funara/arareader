@@ -81,6 +81,7 @@ async function harness(
     filePath: 'A',
     fileName: 'A',
     doc: {},
+    currentDocRef: { current: {} },
     trackSaveInFlight,
     setSaveState: (update: PdfSaveState | ((state: PdfSaveState) => PdfSaveState)) => {
       state = typeof update === 'function' ? update(state) : update
@@ -324,4 +325,71 @@ it('keeps the pending rotation after a Save As conflict so it can be recovered',
   h.allowWrites()
   await h.saveAs()
   expect(await h.rotation('B')).toBe(90)
+})
+
+it('saves in place when Save As picks the currently open file path', async () => {
+  const h = await harness(false)
+  // Pick the same path A in Save As
+  const samePathSource = readFileSync(new URL('../src/renderer/App.tsx', import.meta.url), 'utf8')
+  const start = samePathSource.indexOf('  const reconcileWritten =')
+  const end = samePathSource.indexOf('  // Autosave (same strategy', start)
+  const js = ts.transpile(samePathSource.slice(start, end), { target: ts.ScriptTarget.ES2022 })
+  let savedTarget: string | undefined = 'unset'
+  const pdf = await PDFDocument.create()
+  pdf.addPage([100, 100])
+  const bytes = await pdf.save()
+  const files = new Map([['A', bytes]])
+  const ctx = {
+    saveInFlightRef: { current: null },
+    closePromptActiveRef: { current: false },
+    saveAsInFlightRef: { current: null },
+    pendingReconcileRef: { current: null },
+    setPendingReconcile: () => {},
+    editProducersRef: { current: 0 },
+    directOperationRef: { current: false },
+    externalRefreshRef: { current: false },
+    draftPages: new Set(),
+    dirty: true,
+    saveState: 'idle',
+    filePath: 'A',
+    fileName: 'A',
+    doc: {},
+    currentDocRef: { current: {} },
+    trackSaveInFlight,
+    setSaveState: () => {},
+    lastSaveAtRef: { current: 0 },
+    sourceVersionForCurrentPath: () => 'v1',
+    editsPayload: () => ({ rotations: [{ pageIndex: 0, delta: 90 }] }),
+    opFailed: () => {},
+    setSaveError: () => {},
+    setOrganizeError: () => {},
+    savedOnceRef: { current: false },
+    dirtyRef: { current: true },
+    loadDoc: async () => {},
+    setSaveErrorKind: () => {},
+    setFilePath: () => {},
+    scrollRef: { current: null },
+    requestAnimationFrame: () => {},
+    window: {
+      pdfApi: {
+        pickSavePath: async () => 'A',
+        save: async (req: { path: string; targetPath?: string }) => {
+          savedTarget = req.targetPath
+          const d = await PDFDocument.load(files.get(req.path)!)
+          d.getPage(0).setRotation(degrees(90))
+          files.set(req.path, await d.save())
+          return { ok: true }
+        },
+        setDirty: () => {},
+      },
+    },
+    setTimeout: () => 0,
+  }
+  const { saveAs } = new Function(...Object.keys(ctx), `${js}; return { saveAs }`)(
+    ...Object.values(ctx),
+  ) as { saveAs: () => Promise<boolean> }
+  expect(await saveAs()).toBe(false)
+  expect(savedTarget).toBeUndefined()
+  expect((await PDFDocument.load(files.get('A')!)).getPage(0).getRotation().angle).toBe(90)
+  void h
 })

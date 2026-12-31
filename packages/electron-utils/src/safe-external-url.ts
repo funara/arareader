@@ -15,12 +15,22 @@ export interface SafeExternalUrlOptions {
 
 const DEFAULT_PROTOCOLS: readonly string[] = ['http:', 'https:', 'mailto:']
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
 /**
  * Returns the URL string when it parses and its protocol is on the allowlist,
  * otherwise null. Callers must not fall back to opening the raw input.
  */
 export function safeExternalUrl(url: unknown, options?: SafeExternalUrlOptions): string | null {
-  if (typeof url !== 'string') return null
+  if (typeof url !== 'string' || url !== url.trim() || hasControlChar(url)) {
+    return null
+  }
   let parsed: URL
   try {
     parsed = new URL(url)

@@ -140,6 +140,7 @@ const SUBTYPE: Record<MarkupInput['type'], string> = {
 }
 
 function addMarkup(pdfDoc: PDFDocument, page: PDFPage, m: MarkupInput): void {
+  if (m.quads.length === 0) return
   const xs = m.quads.flatMap((q) => [q[0]!, q[2]!, q[4]!, q[6]!])
   const ys = m.quads.flatMap((q) => [q[1]!, q[3]!, q[5]!, q[7]!])
   const rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
@@ -152,10 +153,10 @@ function addMarkup(pdfDoc: PDFDocument, page: PDFPage, m: MarkupInput): void {
     QuadPoints: m.quads.flat(),
     C: m.color,
     F: 4, // print
-    T: 'ARAReader',
     P: page.ref,
     AP: { N: apRef },
   })
+  annot.set(PDFName.of('T'), PDFHexString.fromText('ARAReader'))
   appendAnnot(pdfDoc, page, pdfDoc.context.register(annot))
 }
 
@@ -347,6 +348,7 @@ function addDrawing(pdfDoc: PDFDocument, page: PDFPage, d: DrawingInput): void {
     }
   }
 
+  if (xs.length === 0 || ys.length === 0) return
   const pad = d.width + 2
   const rect = [
     Math.min(...xs) - pad,
@@ -789,7 +791,7 @@ export async function applySaveRequest(
   }
   if (request.metadata) applyMetadata(pdfDoc, request.metadata)
   // Deletions go last, in descending order; earlier ops all address original page indices
-  for (const idx of [...(request.deletedPages ?? [])].sort((a, b) => b - a)) {
+  for (const idx of [...new Set(request.deletedPages ?? [])].sort((a, b) => b - a)) {
     if (idx >= 0 && idx < pdfDoc.getPageCount() && pdfDoc.getPageCount() > 1) pdfDoc.removePage(idx)
   }
   // Reorder last: pageOrder gives the new order of remaining-after-delete pages by original index.
@@ -808,9 +810,19 @@ export async function applySaveRequest(
     return await pdfDoc.save({ useObjectStreams: false })
   } catch (err) {
     // Form values beyond WinAnsi (e.g. CJK) make pdf-lib's appearance generation fail:
-    // skip it and set NeedAppearances so viewers rebuild them (Acrobat/pdfjs both support this)
+    // drop stale /AP dicts on edited widgets and set NeedAppearances so viewers rebuild them
     if (request.formValues.length === 0) throw err
-    pdfDoc.getForm().acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
+    const form = pdfDoc.getForm()
+    for (const v of request.formValues) {
+      try {
+        for (const widget of form.getField(v.name).acroField.getWidgets()) {
+          widget.dict.delete(PDFName.of('AP'))
+        }
+      } catch {
+        // Ignore unknown field during fallback cleanup
+      }
+    }
+    form.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
     return await pdfDoc.save({ useObjectStreams: false, updateFieldAppearances: false })
   }
 }

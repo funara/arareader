@@ -28,6 +28,7 @@ import {
 import { isLang, normalizeLang, setUiLang, type Lang } from '@arareader/i18n'
 import {
   configurePdfRuntime,
+  isPdfPathGranted,
   requestPdfClose,
   resumePdfClosePrompt,
   setPdfFileSavedHook,
@@ -39,6 +40,7 @@ import { registerAiBridge } from './ai-bridge'
 import { readAppSettings, updateAppSetting, writeAppSetting } from './app-settings'
 import { createBlankPdfBytes } from './blank-pdf'
 import { readRecentPage, recordRecentFile, removeRecentFiles } from './recent-files'
+import { setServiceConfigPackaged } from './service-config'
 import { TabManager } from './tab-manager'
 import {
   checkForUpdates,
@@ -69,6 +71,7 @@ import { WINDOW_CHANNELS } from '../shared/window-api'
  */
 
 app.setName('ARAReader')
+setServiceConfigPackaged(app.isPackaged)
 
 // A dev run must not share the installed app's userData or single-instance lock,
 // otherwise it silently quits and forwards its argv to the running app.
@@ -313,8 +316,7 @@ let tabManager: TabManager | null = null
 
 async function pathExists(path: string): Promise<boolean> {
   try {
-    await stat(path)
-    return true
+    return (await stat(path)).isFile()
   } catch {
     return false
   }
@@ -496,8 +498,12 @@ function createWindow(): void {
   })
   tabManager = manager
 
-  win.on('maximize', () => win.webContents.send(WINDOW_CHANNELS.stateChanged, true))
-  win.on('unmaximize', () => win.webContents.send(WINDOW_CHANNELS.stateChanged, false))
+  win.on('maximize', () => {
+    if (!win.isDestroyed()) win.webContents.send(WINDOW_CHANNELS.stateChanged, true)
+  })
+  win.on('unmaximize', () => {
+    if (!win.isDestroyed()) win.webContents.send(WINDOW_CHANNELS.stateChanged, false)
+  })
 
   // Every PDF waits for in-flight work before deciding whether it needs a save prompt.
   let closeConfirmed = false
@@ -507,28 +513,34 @@ function createWindow(): void {
     const tabs = manager.pdfTabs()
     if (tabs.length === 0) return
     event.preventDefault()
-    if (closeChecking) return
+    if (closeChecking || manager.hasClosingTabs()) return
     closeChecking = true
     void (async () => {
-      const approved: Array<(typeof tabs)[number] & { discarded: boolean }> = []
-      for (const tab of tabs) {
-        manager.activateTab(tab.id)
-        const decision = await requestPdfClose(tab.webContents, win)
-        if (!decision.approved) {
-          for (const previous of approved) {
-            resumePdfClosePrompt(previous.webContents, previous.discarded)
+      try {
+        const approved: Array<(typeof tabs)[number] & { discarded: boolean }> = []
+        for (const tab of tabs) {
+          manager.activateTab(tab.id)
+          const decision = await requestPdfClose(tab.webContents, win)
+          if (!decision.approved) {
+            for (const previous of approved) {
+              resumePdfClosePrompt(previous.webContents, previous.discarded)
+            }
+            quitting = false
+            return
           }
-          quitting = false
-          closeChecking = false
-          return
+          approved.push({ ...tab, discarded: decision.discarded })
         }
-        approved.push({ ...tab, discarded: decision.discarded })
+        closeConfirmed = true
+        // Quit cancelled by the guard resumes after the prompts; a plain window
+        // close just closes the window (macOS keeps the app running).
+        if (quitting) app.quit()
+        else if (!win.isDestroyed()) win.close()
+      } catch (err) {
+        console.error('[desktop] close guard failed:', err)
+        quitting = false
+      } finally {
+        if (!closeConfirmed) closeChecking = false
       }
-      closeConfirmed = true
-      // Quit cancelled by the guard resumes after the prompts; a plain window
-      // close just closes the window (macOS keeps the app running).
-      if (quitting) app.quit()
-      else if (!win.isDestroyed()) win.close()
     })()
   })
 
@@ -576,30 +588,50 @@ function stringPaths(value: unknown): string[] {
 }
 
 function registerHomeIpc(): void {
-  ipcMain.handle(HOME_CHANNELS.recents, async (_event: IpcMainInvokeEvent, query: unknown) =>
-    readRecentPage(RECENT_FILE(), query),
-  )
-  ipcMain.handle(HOME_CHANNELS.openPath, async (_event: IpcMainInvokeEvent, path: unknown) => {
+  const requireHostSender = (event: IpcMainInvokeEvent): void => {
+    if (event.sender !== mainWindow?.webContents) {
+      throw new Error('Forbidden: host-only channel')
+    }
+  }
+  ipcMain.handle(HOME_CHANNELS.recents, async (event: IpcMainInvokeEvent, query: unknown) => {
+    requireHostSender(event)
+    return readRecentPage(RECENT_FILE(), query)
+  })
+  ipcMain.handle(HOME_CHANNELS.openPath, async (event: IpcMainInvokeEvent, path: unknown) => {
+    requireHostSender(event)
     if (typeof path === 'string') await openDocumentPath(path, true)
   })
-  ipcMain.handle(HOME_CHANNELS.openPdf, () => openPdfViaDialog())
-  ipcMain.handle(HOME_CHANNELS.newPdf, () => newPdfViaDialog())
-  ipcMain.handle(HOME_CHANNELS.browse, () => openPdfViaDialog())
-  ipcMain.handle(HOME_CHANNELS.removeRecent, async (_event: IpcMainInvokeEvent, paths: unknown) => {
+  ipcMain.handle(HOME_CHANNELS.openPdf, (event: IpcMainInvokeEvent) => {
+    requireHostSender(event)
+    return openPdfViaDialog()
+  })
+  ipcMain.handle(HOME_CHANNELS.newPdf, (event: IpcMainInvokeEvent) => {
+    requireHostSender(event)
+    return newPdfViaDialog()
+  })
+  ipcMain.handle(HOME_CHANNELS.browse, (event: IpcMainInvokeEvent) => {
+    requireHostSender(event)
+    return openPdfViaDialog()
+  })
+  ipcMain.handle(HOME_CHANNELS.removeRecent, async (event: IpcMainInvokeEvent, paths: unknown) => {
+    requireHostSender(event)
     await removeRecentFiles(RECENT_FILE(), stringPaths(paths))
   })
-  ipcMain.handle(HOME_CHANNELS.revealPath, async (_event: IpcMainInvokeEvent, path: unknown) => {
+  ipcMain.handle(HOME_CHANNELS.revealPath, async (event: IpcMainInvokeEvent, path: unknown) => {
+    requireHostSender(event)
     if (typeof path === 'string' && (await pathExists(path))) shell.showItemInFolder(path)
   })
   ipcMain.handle(HOME_CHANNELS.getLanguage, () => currentLang())
-  ipcMain.handle(HOME_CHANNELS.setLanguage, (_event: IpcMainInvokeEvent, lang: unknown) => {
+  ipcMain.handle(HOME_CHANNELS.setLanguage, (event: IpcMainInvokeEvent, lang: unknown) => {
+    requireHostSender(event)
     if (!isLang(lang) || lang === currentLang()) return
     persistLang(lang)
     installMenu()
     broadcast(PDF_CHANNELS.languageChanged, lang)
   })
   ipcMain.handle(HOME_CHANNELS.getTheme, () => currentTheme())
-  ipcMain.handle(HOME_CHANNELS.setTheme, async (_event: IpcMainInvokeEvent, theme: unknown) => {
+  ipcMain.handle(HOME_CHANNELS.setTheme, async (event: IpcMainInvokeEvent, theme: unknown) => {
+    requireHostSender(event)
     if (theme !== 'light' && theme !== 'dark' && theme !== 'system') return
     if (theme === currentTheme()) return
     cachedTheme = theme
@@ -612,11 +644,20 @@ function registerHomeIpc(): void {
   )
   ipcMain.handle(HOME_CHANNELS.getAppVersion, () => app.getVersion())
   ipcMain.handle(HOME_CHANNELS.getUpdateState, () => getAppUpdateState())
-  ipcMain.handle(HOME_CHANNELS.checkForUpdates, () => checkForUpdates())
-  ipcMain.handle(HOME_CHANNELS.restartAndInstall, () => restartAndInstall())
+  ipcMain.handle(HOME_CHANNELS.checkForUpdates, (event: IpcMainInvokeEvent) => {
+    requireHostSender(event)
+    return checkForUpdates()
+  })
+  ipcMain.handle(HOME_CHANNELS.restartAndInstall, (event: IpcMainInvokeEvent) => {
+    requireHostSender(event)
+    return restartAndInstall()
+  })
   ipcMain.handle(HOME_CHANNELS.getChangelog, () => fetchChangelog())
   ipcMain.handle(HOME_CHANNELS.getJustUpdated, () => getJustUpdated())
-  ipcMain.handle(HOME_CHANNELS.clearJustUpdated, () => clearJustUpdated())
+  ipcMain.handle(HOME_CHANNELS.clearJustUpdated, (event: IpcMainInvokeEvent) => {
+    requireHostSender(event)
+    return clearJustUpdated()
+  })
 }
 
 function registerTabsIpc(): void {
@@ -752,6 +793,7 @@ registerWindowIpc()
 // one registration serves the home screen and every PDF view.
 registerAiBridge({
   getHostWindow: () => mainWindow,
+  isPdfPathGranted,
   // A PDF view's unconfigured card: bring Home forward and let it open the
   // provider dialog (the host renderer owns the only provider UI).
   onConfigure: () => {
@@ -817,12 +859,12 @@ void app.whenReady().then(async () => {
     void openDocumentPath(filePath)
   })
 
+  // Auto-update: read lastSeenAppVersion before opening the window so the
+  // post-update changelog modal never loses the startup race; remote checks
+  // remain deferred on a 5s timer (packaged Windows/macOS).
+  await initAutoUpdater(() => mainWindow)
   createWindow()
   installMenu()
-  // Auto-update: bumps lastSeenAppVersion, then checks 5s after launch and
-  // every 4h (packaged Windows/macOS); a manual Help > Check for Updates…
-  // runs the same path at any time.
-  void initAutoUpdater(() => mainWindow)
 
   const launchPath = pendingLaunchPath
   pendingLaunchPath = null

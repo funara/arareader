@@ -211,4 +211,28 @@ describe('collectA11yReport', () => {
     expect(r.rules.find((x) => x.rule === 'altFigures')?.verdict).toBe('fail')
     expect(r.rules.find((x) => x.rule === 'headings')?.count).toBe(0)
   })
+
+  it('recognizes standard /Figure tags, single-dict /K, and fails empty /Alt text', async () => {
+    const d = await doc()
+    d.setTitle('Standard Tagged')
+    const markInfo = d.context.register(d.context.obj({ Marked: true }))
+    d.catalog.set(PDFName.of('MarkInfo'), markInfo)
+    d.catalog.set(PDFName.of('Lang'), d.context.register(PDFHexString.fromText('en')))
+    const emptyAltFig = d.context.register(
+      d.context.obj({ S: 'Figure', Alt: PDFHexString.fromText('   ') }),
+    )
+    const heading = d.context.register(d.context.obj({ S: 'H2' }))
+    const docNode = d.context.register(
+      d.context.obj({ S: 'Document', K: d.context.obj([emptyAltFig, heading]) }),
+    )
+    // Single PDFDict /K (how Word/Chrome/Acrobat emit StructTreeRoot -> Document)
+    const treeRef = d.context.register(d.context.obj({ Type: 'StructTreeRoot', K: docNode }))
+    d.catalog.set(PDFName.of('StructTreeRoot'), treeRef)
+
+    const r = await collectA11yReport(await d.save({ useObjectStreams: false }))
+    const alt = r.rules.find((x) => x.rule === 'altFigures')
+    expect(alt?.count).toBe(1)
+    expect(alt?.verdict).toBe('fail')
+    expect(r.rules.find((x) => x.rule === 'headings')?.count).toBe(1)
+  })
 })

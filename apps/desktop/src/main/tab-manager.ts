@@ -94,8 +94,12 @@ export class TabManager {
       this.readFullscreenTransition = 'enter'
       this.window.setFullScreen(true)
     } else if (!reading && this.readFullscreenOwned) {
-      this.readFullscreenTransition = 'leave'
-      this.window.setFullScreen(false)
+      if (this.window.isFullScreen()) {
+        this.readFullscreenTransition = 'leave'
+        this.window.setFullScreen(false)
+      } else {
+        this.readFullscreenOwned = false
+      }
     }
     this.layout()
   }
@@ -289,6 +293,10 @@ export class TabManager {
     this.onChanged()
   }
 
+  hasClosingTabs(): boolean {
+    return this.closingIds.size > 0
+  }
+
   /** closes whichever tab is currently active; no-op for Home (Cmd+W target) */
   closeActiveTab(): void {
     void this.closeTab(this.activeId)
@@ -308,6 +316,7 @@ export class TabManager {
         this.closingIds.delete(id)
       }
     }
+    if (this.window.isDestroyed()) return
     const index = this.tabs.findIndex((t) => t.id === id)
     if (index < 0) return
     const [removed] = this.tabs.splice(index, 1)
@@ -320,7 +329,7 @@ export class TabManager {
     if (removed.view) {
       removed.view.setVisible(false)
       this.window.contentView.removeChildView(removed.view)
-      removed.view.webContents.close()
+      if (!removed.view.webContents.isDestroyed()) removed.view.webContents.close()
     }
   }
 }

@@ -771,7 +771,9 @@ describe('applySaveRequest', () => {
   it('falls back to NeedAppearances when form values cannot be WinAnsi-encoded', async () => {
     const doc = await PDFDocument.create()
     const page = doc.addPage([300, 300])
-    doc.getForm().createTextField('cjk').addToPage(page, { x: 20, y: 200, width: 200, height: 20 })
+    const field = doc.getForm().createTextField('cjk')
+    field.setText('Old ASCII')
+    field.addToPage(page, { x: 20, y: 200, width: 200, height: 20 })
     const bytes = await doc.save({ useObjectStreams: false })
 
     const saved = await applySaveRequest(
@@ -779,9 +781,42 @@ describe('applySaveRequest', () => {
       request({ formValues: [{ name: 'cjk', kind: 'text', value: '中文测试' }] }),
     )
     const out = await PDFDocument.load(saved)
-    expect(out.getForm().getTextField('cjk').getText()).toBe('中文测试')
+    const outField = out.getForm().getTextField('cjk')
+    expect(outField.getText()).toBe('中文测试')
     const needAppearances = out.getForm().acroForm.dict.get(PDFName.of('NeedAppearances'))
     expect(String(needAppearances)).toBe('true')
+    // Stale pre-edit /AP dict must be removed so viewers rebuild appearances
+    for (const widget of outField.acroField.getWidgets()) {
+      expect(widget.dict.has(PDFName.of('AP'))).toBe(false)
+    }
+  })
+
+  it('writes markup /T author as a PDFHexString and deduplicates deletedPages', async () => {
+    const bytes = await makePdf([
+      [100, 100],
+      [200, 200],
+      [300, 300],
+    ])
+    const saved = await applySaveRequest(
+      bytes,
+      request({
+        markups: [
+          {
+            type: 'highlight',
+            pageIndex: 0,
+            color: [1, 1, 0],
+            quads: [[10, 10, 50, 10, 10, 20, 50, 20]],
+          },
+        ],
+        deletedPages: [1, 1],
+      }),
+    )
+    const out = await PDFDocument.load(saved)
+    expect(out.getPageCount()).toBe(2)
+    expect(out.getPages().map((p) => p.getWidth())).toEqual([100, 300])
+    const annots = pageAnnots(out, 0)
+    expect(annots).toHaveLength(1)
+    expect(annots[0]!.lookup(PDFName.of('T'), PDFHexString).decodeText()).toBe('ARAReader')
   })
 })
 

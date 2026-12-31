@@ -5,8 +5,11 @@ import {
   DEFAULT_GOOGLE_MODEL,
   defaultAiSettings,
   isProviderConfigured,
+  mergeAiSettings,
   redactAiSettings,
   resolveAiSettings,
+  sameUrlOrigin,
+  sanitizeCustomBaseUrl,
 } from '../src/providers'
 
 describe('AI provider settings', () => {
@@ -102,5 +105,64 @@ describe('AI provider settings', () => {
     expect(redacted.providers.google.hasApiKey).toBe(true)
     expect(redacted.providers.custom.apiKey).toBe('')
     expect(redacted.providers.custom.hasApiKey).toBe(true)
+  })
+
+  it('rejects malformed, credentialed, query, and hash custom base URLs', () => {
+    expect(sanitizeCustomBaseUrl('https://api.openai.com/v1/')).toBe('https://api.openai.com/v1')
+    expect(sanitizeCustomBaseUrl('http://localhost:11434/v1')).toBe('http://localhost:11434/v1')
+    expect(sanitizeCustomBaseUrl('http://[::1')).toBe('')
+    expect(sanitizeCustomBaseUrl('https://user:pass@api.example.com/v1')).toBe('')
+    expect(sanitizeCustomBaseUrl('https://api.example.com/v1?x=1')).toBe('')
+    expect(sanitizeCustomBaseUrl('https://api.example.com/v1#frag')).toBe('')
+    expect(sanitizeCustomBaseUrl('file:///etc/passwd')).toBe('')
+    expect(sameUrlOrigin('https://api.example.com/v1', 'https://api.example.com/v2')).toBe(true)
+    expect(sameUrlOrigin('https://api.example.com/v1', 'https://evil.example.com/v1')).toBe(false)
+  })
+
+  it('clears stored custom apiKey when baseUrl origin changes and supports clearApiKey', () => {
+    const stored = resolveAiSettings(
+      {
+        provider: 'custom',
+        providers: {
+          google: { model: 'gemini-3.8-flash', apiKey: 'g-secret' },
+          custom: {
+            model: 'gpt-4o-mini',
+            baseUrl: 'https://api.openai.com/v1',
+            apiKey: 'c-secret',
+          },
+        },
+      },
+      defaultAiSettings(),
+    )
+
+    // Changing custom baseUrl to a different origin without a new key drops the stored key.
+    const switched = mergeAiSettings(stored, {
+      provider: 'custom',
+      providers: {
+        google: { model: 'gemini-3.8-flash', apiKey: '' },
+        custom: { model: 'llama3', baseUrl: 'http://localhost:11434/v1', apiKey: '' },
+      },
+    })
+    expect(switched.providers.custom.apiKey).toBe('')
+    expect(switched.providers.google.apiKey).toBe('g-secret')
+
+    // Partial update preserves sibling provider settings.
+    const partial = mergeAiSettings(stored, { provider: 'google' })
+    expect(partial.providers.custom.baseUrl).toBe('https://api.openai.com/v1')
+    expect(partial.providers.custom.apiKey).toBe('c-secret')
+
+    // Explicit clearApiKey clears only that provider's key.
+    const cleared = mergeAiSettings(stored, {
+      providers: {
+        google: { model: 'gemini-3.8-flash', apiKey: '', clearApiKey: true },
+        custom: {
+          model: 'gpt-4o-mini',
+          baseUrl: 'https://api.openai.com/v1',
+          apiKey: '',
+        },
+      },
+    })
+    expect(cleared.providers.google.apiKey).toBe('')
+    expect(cleared.providers.custom.apiKey).toBe('c-secret')
   })
 })

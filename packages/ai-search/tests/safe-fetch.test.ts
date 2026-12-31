@@ -8,7 +8,7 @@ import { createServer as createHttpsServer } from 'node:https'
 import { readFileSync } from 'node:fs'
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import { webExtract, webSearch } from '../src/index'
-import { safeFetch } from '../src/safe-fetch'
+import { isBlockedAddress, isSafeRemoteUrl, safeFetch } from '../src/safe-fetch'
 
 const network = vi.hoisted(() => ({
   answers: new Map<string, string[][]>(),
@@ -275,5 +275,20 @@ describe('connection-bound SSRF guard', () => {
     await new Promise<void>((resolve) => closed.close(() => resolve()))
     expect((await webExtract(`http://safe.test:${port}/`)).content).toBeUndefined()
     expect((await webExtract(url('safe.test'))).content).toContain('safe content')
+  })
+
+  it('blocks extended IPv6 transition/special ranges and trailing-dot local hostnames', async () => {
+    for (const ip of [
+      '::ffff:0:127.0.0.1',
+      '64:ff9b:1::1',
+      '2002:7f00:1::',
+      '2001::1',
+      'fec0::1',
+      '100::1',
+    ]) {
+      expect(isBlockedAddress(ip), ip).toBe(true)
+    }
+    await expect(isSafeRemoteUrl('http://printer.local./')).resolves.toBe(false)
+    await expect(isSafeRemoteUrl('http://meta.internal./')).resolves.toBe(false)
   })
 })

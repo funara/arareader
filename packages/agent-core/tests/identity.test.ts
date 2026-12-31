@@ -119,6 +119,24 @@ describe('identity guardrails and sanitizeModelIdentity', () => {
     expect(sanitizeModelIdentity(input)).toBe(input)
   })
 
+  it('preserves Markdown paragraphs, lists, headings, and fenced code blocks', () => {
+    const input = [
+      '# Summary',
+      '',
+      'First paragraph.',
+      '',
+      '- Item one',
+      '- Item two',
+      '',
+      '```python',
+      'def hello():',
+      '    x = 1  # keep indent & spacing',
+      '    return x',
+      '```',
+    ].join('\n')
+    expect(sanitizeModelIdentity(input)).toBe(input)
+  })
+
   it('preserves business or document discussions about AI companies', () => {
     const docText =
       'The presentation compares OpenAI, Anthropic, and Cohere enterprise search models for Q3.'

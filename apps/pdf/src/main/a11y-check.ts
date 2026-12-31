@@ -46,10 +46,23 @@ function decodeStr(ctx: PDFDocument['context'], obj: PDFObject | undefined): str
   return null
 }
 
-/** Alt for text is textual; a placed string means the rule's target field can hold content */
-const FIGURE = 'Fig'
+/** Alt for text is textual; match both ISO 32000-1 `/Figure` and legacy `/Fig` */
+const isFigure = (s: string | undefined): boolean => s === 'Figure' || s === 'Fig'
 const TABLE = 'Table'
 const HEADING = /^H[1-6]$/
+
+function hasNonEmptyAlt(ctx: PDFDocument['context'], dict: PDFDict): boolean {
+  const raw = dict.get(PDFName.of('Alt'))
+  if (!raw) return false
+  const resolved = ctx.lookup(raw as never)
+  if (resolved instanceof PDFString || resolved instanceof PDFHexString) {
+    return resolved.decodeText().trim().length > 0
+  }
+  if (resolved instanceof PDFName) {
+    return resolved.decodeText().trim().length > 0
+  }
+  return false
+}
 
 function scanNode(
   dict: PDFDict,
@@ -62,21 +75,27 @@ function scanNode(
   if (seen.has(dict)) return
   seen.add(dict)
   const s = ctx.lookupMaybe(dict.get(PDFName.of('S')), PDFName)?.decodeText()
-  if (s === FIGURE) {
+  if (isFigure(s)) {
     acc.figures += 1
-    // /Alt is optional text; a figure that cannot say what it shows is exactly this rule's finding
-    if (!dict.has(PDFName.of('Alt'))) acc.figuresWithoutAlt += 1
+    // /Alt is optional text; a figure without non-empty alt text fails this rule
+    if (!hasNonEmptyAlt(ctx, dict)) acc.figuresWithoutAlt += 1
   } else if (s === TABLE) {
     acc.tables += 1
   } else if (s && HEADING.test(s)) {
     acc.headings += 1
   }
-  const kids = ctx.lookupMaybe(dict.get(PDFName.of('K')), PDFArray)
-  if (!kids) return
-  for (let i = 0; i < kids.size(); i++) {
+  const rawKids = dict.get(PDFName.of('K'))
+  if (!rawKids) return
+  const resolved = ctx.lookup(rawKids as never)
+  if (resolved instanceof PDFDict) {
+    scanNode(resolved, ctx, depth + 1, seen, acc)
+    return
+  }
+  if (!(resolved instanceof PDFArray)) return
+  for (let i = 0; i < resolved.size(); i++) {
     // Kids are element dicts or marked-content references ([pageRef, mcId]); only dicts recurse
-    const kid = ctx.lookupMaybe(kids.get(i), PDFDict)
-    if (kid) scanNode(kid, ctx, depth + 1, seen, acc)
+    const kid = ctx.lookup(resolved.get(i) as never)
+    if (kid instanceof PDFDict) scanNode(kid, ctx, depth + 1, seen, acc)
   }
 }
 

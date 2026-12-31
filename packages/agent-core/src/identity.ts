@@ -113,10 +113,20 @@ export function sanitizeModelIdentity(text: string, options: SanitizeIdentityOpt
     }
   }
 
-  cleaned = cleaned
-    .replace(/\s{2,}/g, ' ')
-    .replace(/\s+([.,!?;:])/g, '$1')
-    .replace(/([.!?])([A-Z\u00C0-\u024F\u4E00-\u9FFF])/g, '$1 $2')
+  // Split out fenced code blocks so indentation, `#` comments, and punctuation inside code stay intact.
+  const segments = cleaned.split(/(```[\s\S]*?(?:```|$))/g)
+  cleaned = segments
+    .map((segment, index) => {
+      if (index % 2 === 1) return segment
+      return segment
+        .replace(/\r\n?/g, '\n')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .replace(/[ \t]+([.,!?;:])/g, '$1')
+        .replace(/([.!?])([A-Z\u00C0-\u024F\u4E00-\u9FFF])/g, '$1 $2')
+    })
+    .join('')
     .trim()
 
   if (/^(?:No[.,]?\s*)+$/i.test(cleaned) || /^(?:Tidak[.,]?\s*)+$/i.test(cleaned)) {

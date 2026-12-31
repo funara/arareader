@@ -13,14 +13,18 @@ import { basename, dirname, join } from 'node:path'
 import { BrowserWindow, app, dialog, ipcMain, webContents } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import {
+  AI_CHAT_RESPONSE_TIMEOUT_MS,
   AiTimeoutError,
   activeProviderConfig,
   chatForProvider,
+  createStreamWatchdog,
   defaultAiSettings,
   fetchCustomModels,
   mergeAiSettings,
   redactAiSettings,
   resolveAiSettings,
+  sameUrlOrigin,
+  sanitizeCustomBaseUrl,
   streamForProvider,
 } from '@arareader/ai-provider'
 import type {
@@ -56,6 +60,8 @@ import type {
 export interface AiBridgeOptions {
   /** the host BrowserWindow, used as the dialog parent for attachment pickers */
   getHostWindow?: () => BrowserWindow | null
+  /** checks whether a PDF view was granted access to a given file path */
+  isPdfPathGranted?: (wcId: number, filePath: string) => boolean
   /** `ai:configure`: show the host's provider dialog (Home tab + configure request) */
   onConfigure?: () => void
 }
@@ -106,9 +112,7 @@ const ATTACHMENT_EXTS = new Set([
   'docx',
   'pdf',
   'pptx',
-  'ppt',
   'xlsx',
-  'xls',
   ...ATTACHMENT_IMAGE_EXTS,
 ])
 
@@ -165,6 +169,28 @@ function grantAttachments(sender: WebContents, paths: string[]): void {
 
 function hasAttachmentGrant(wcId: number, filePath: string): boolean {
   return grantedAttachments.get(wcId)?.has(filePath) === true
+}
+
+// ---- per-WebContents chat grants ----
+const grantedChats = new Map<number, Set<string>>()
+const trackedChatGrantHolders = new Set<number>()
+
+function grantChat(sender: WebContents, chatId: string): void {
+  if (!chatId || !sender || typeof sender.id !== 'number') return
+  if (typeof sender.isDestroyed === 'function' && sender.isDestroyed()) return
+  const set = grantedChats.get(sender.id) ?? new Set<string>()
+  set.add(chatId)
+  grantedChats.set(sender.id, set)
+  if (trackedChatGrantHolders.has(sender.id) || typeof sender.once !== 'function') return
+  trackedChatGrantHolders.add(sender.id)
+  sender.once('destroyed', () => {
+    trackedChatGrantHolders.delete(sender.id)
+    grantedChats.delete(sender.id)
+  })
+}
+
+function hasChatGrant(wcId: number, chatId: string): boolean {
+  return grantedChats.get(wcId)?.has(chatId) === true
 }
 
 // ---- attachment helpers ----
@@ -317,6 +343,15 @@ function dialogParent(event: IpcMainInvokeEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(event.sender)
 }
 
+function isHostSender(event: IpcMainInvokeEvent): boolean {
+  if (!bridgeOptions.getHostWindow) return true
+  return event.sender === bridgeOptions.getHostWindow()?.webContents
+}
+
+function enforceProjectAuth(event: IpcMainInvokeEvent): boolean {
+  return Boolean(bridgeOptions.isPdfPathGranted) && !isHostSender(event)
+}
+
 /**
  * Register every AI/files/project handler once. Safe to call before
  * `app.whenReady()`: nothing here touches `app.getPath` until a request arrives.
@@ -333,7 +368,10 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
     return redactAiSettings(resolveAiSettings(stored, defaultAiSettings()))
   })
 
-  ipcMain.handle(AI_CHANNELS.setSettings, async (_event, settings: AiSettings) => {
+  ipcMain.handle(AI_CHANNELS.setSettings, async (event, settings: AiSettings) => {
+    if (!isHostSender(event)) {
+      throw new Error('ai: settings can only be changed from the host window')
+    }
     const stored = await readStoredSettings()
     // The renderer only ever sees redacted settings, so an untouched key arrives
     // as ''. mergeAiSettings keeps the stored key per provider in that case.
@@ -360,18 +398,34 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
 
   ipcMain.handle(
     AI_CHANNELS.fetchCustomModels,
-    async (
-      _event,
-      override?: { baseUrl?: string; apiKey?: string },
-    ): Promise<FetchModelsResult> => {
+    async (event, override?: { baseUrl?: string; apiKey?: string }): Promise<FetchModelsResult> => {
+      if (!isHostSender(event)) {
+        return {
+          ok: false,
+          models: [],
+          error: 'ai: model discovery is only available from the host window',
+        }
+      }
       const stored = await readStoredSettings()
       const settings = resolveAiSettings(stored, defaultAiSettings())
       const custom = settings.providers.custom
-      // A fresh (unsaved) key from the dialog is used for this probe only and
-      // never leaves the main process.
-      const baseUrl = override?.baseUrl?.trim() || custom.baseUrl
-      const apiKey = override?.apiKey?.trim() || custom.apiKey
-      if (!baseUrl) return { ok: true, models: [] }
+      const rawBaseUrl = override?.baseUrl?.trim() || custom.baseUrl
+      if (!rawBaseUrl) return { ok: true, models: [] }
+      const baseUrl = sanitizeCustomBaseUrl(rawBaseUrl)
+      if (!baseUrl) {
+        return {
+          ok: false,
+          models: [],
+          error: 'Invalid base URL. Use an http:// or https:// endpoint URL.',
+        }
+      }
+      // Only fall back to the stored key when probing the exact same origin.
+      const overrideKey = override?.apiKey?.trim()
+      const apiKey = overrideKey
+        ? overrideKey
+        : custom.baseUrl && sameUrlOrigin(baseUrl, custom.baseUrl)
+          ? custom.apiKey
+          : ''
       try {
         const models = await fetchCustomModels({ model: custom.model, baseUrl, apiKey })
         return { ok: true, models }
@@ -432,7 +486,12 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
       return
     }
     const controller = new AbortController()
+    if (activeAiStreams.has(requestId)) cancelStream(requestId)
     activeAiStreams.set(requestId, controller)
+    const onSenderDestroyed = () => controller.abort()
+    if (typeof event.sender.once === 'function') {
+      event.sender.once('destroyed', onSenderDestroyed)
+    }
     // wire-activity keepalive: lets the renderer's silence watchdog tell a slow
     // turn from a dead one
     let lastPing = 0
@@ -440,7 +499,7 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
       const now = Date.now()
       if (now - lastPing < 5_000) return
       lastPing = now
-      send({ requestId, type: 'ping' })
+      if (!send({ requestId, type: 'ping' })) controller.abort()
     }
     // Coalesce per-token deltas/thinking into ~120 ms batches. One IPC message
     // per token makes the renderer re-render its whole chat on each token,
@@ -472,27 +531,36 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
       // cadence
       flushTimer ??= setTimeout(flushPending, pendingDelta ? 120 : 400)
     }
+    const watchdog = createStreamWatchdog(controller.signal)
     try {
       let stopReason: string | undefined
-      await streamForProvider(provider, config, system, messages, tools, maxTokens, {
-        signal: controller.signal,
-        onDelta: (text) => {
-          pendingDelta += text
-          armFlush()
-        },
-        onThinking: (text) => {
-          pendingThinking += text
-          armFlush()
-        },
-        onToolCall: (toolCall) => {
-          flushPending()
-          if (!send({ requestId, type: 'tool-call', toolCall })) controller.abort()
-        },
-        onActivity: ping,
-        onStopReason: (reason) => {
-          stopReason = reason
-        },
-      })
+      await watchdog.guard(() =>
+        streamForProvider(provider, config, system, messages, tools, maxTokens, {
+          signal: watchdog.signal,
+          onDelta: (text) => {
+            watchdog.touch()
+            pendingDelta += text
+            armFlush()
+          },
+          onThinking: (text) => {
+            watchdog.touch()
+            pendingThinking += text
+            armFlush()
+          },
+          onToolCall: (toolCall) => {
+            watchdog.touch()
+            flushPending()
+            if (!send({ requestId, type: 'tool-call', toolCall })) controller.abort()
+          },
+          onActivity: () => {
+            watchdog.touch()
+            ping()
+          },
+          onStopReason: (reason) => {
+            stopReason = reason
+          },
+        }),
+      )
       flushPending()
       send({ requestId, type: 'done', stopReason })
     } catch (err) {
@@ -511,7 +579,10 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
       }
     } finally {
       clearTimeout(flushTimer)
-      activeAiStreams.delete(requestId)
+      if (typeof event.sender.removeListener === 'function') {
+        event.sender.removeListener('destroyed', onSenderDestroyed)
+      }
+      if (activeAiStreams.get(requestId) === controller) activeAiStreams.delete(requestId)
     }
   })
 
@@ -522,7 +593,13 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
     const { provider, config } = activeProviderConfig(normalized)
     if (!config.model) return { ok: false, error: 'No model configured.' }
     try {
-      return await chatForProvider(provider, config, system, user)
+      return await chatForProvider(
+        provider,
+        config,
+        system,
+        user,
+        AbortSignal.timeout(AI_CHAT_RESPONSE_TIMEOUT_MS),
+      )
     } catch (err) {
       return { ok: false, error: String(err) }
     }
@@ -668,22 +745,33 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
 
   // ── per-document chat history ────────────────────────────
 
-  ipcMain.handle(PROJECT_CHANNELS.resolveChat, (_event, args: ResolveChatArgs) => {
+  ipcMain.handle(PROJECT_CHANNELS.resolveChat, (event, args: ResolveChatArgs) => {
     const filePath = typeof args?.filePath === 'string' && args.filePath ? args.filePath : null
     const tempChatId =
       typeof args?.tempChatId === 'string' && args.tempChatId ? args.tempChatId : undefined
+    if (
+      enforceProjectAuth(event) &&
+      filePath !== null &&
+      !bridgeOptions.isPdfPathGranted!(event.sender.id, filePath)
+    ) {
+      throw new Error('project: path not granted to this view')
+    }
     const store = getProjectStore()
     store.ensureDefaultProject()
-    if (!filePath) {
-      const chatId = tempChatId ?? `unsaved-${Date.now()}`
-      return { projectId: 'default', chatId, boundarySeq: store.chatBoundary(chatId) }
-    }
-    return store.resolveChatForFile(filePath)
+    const result = !filePath
+      ? (() => {
+          const chatId = tempChatId ?? `unsaved-${Date.now()}`
+          return { projectId: 'default', chatId, boundarySeq: store.chatBoundary(chatId) }
+        })()
+      : store.resolveChatForFile(filePath)
+    grantChat(event.sender, result.chatId)
+    return result
   })
 
-  ipcMain.handle(PROJECT_CHANNELS.appendChat, (_event, args: unknown) => {
+  ipcMain.handle(PROJECT_CHANNELS.appendChat, (event, args: unknown) => {
     const parsed = parseAppendChatArgs(args)
     if (!parsed) return false
+    if (enforceProjectAuth(event) && !hasChatGrant(event.sender.id, parsed.chatId)) return false
     try {
       return getProjectStore().appendChatMessage(parsed.projectId, parsed.chatId, parsed.message)
     } catch {
@@ -693,27 +781,52 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
 
   // Durable conversation boundary: earlier messages stay on disk, later ones
   // belong to the new conversation. Nothing is deleted on New chat.
-  ipcMain.handle(PROJECT_CHANNELS.startNewChat, (_event, args: StartNewChatArgs) => {
+  ipcMain.handle(PROJECT_CHANNELS.startNewChat, (event, args: StartNewChatArgs) => {
     const projectId =
       typeof args?.projectId === 'string' && args.projectId ? args.projectId : 'default'
     const chatId = typeof args?.chatId === 'string' ? args.chatId : ''
     if (!chatId) return { projectId, chatId, boundarySeq: 0 }
+    if (enforceProjectAuth(event) && !hasChatGrant(event.sender.id, chatId)) {
+      throw new Error('project: chat not granted to this view')
+    }
     // A rejected write must reach the renderer: the panel shows a retryable banner
     // instead of silently losing the New-chat boundary.
     return { projectId, chatId, boundarySeq: getProjectStore().startNewChat(projectId, chatId) }
   })
 
-  ipcMain.handle(PROJECT_CHANNELS.loadChat, (_event, args: LoadChatArgs) => {
+  ipcMain.handle(PROJECT_CHANNELS.loadChat, (event, args: LoadChatArgs) => {
     if (!args || typeof args.projectId !== 'string' || typeof args.chatId !== 'string') return []
+    if (enforceProjectAuth(event) && !hasChatGrant(event.sender.id, args.chatId)) {
+      throw new Error('project: chat not granted to this view')
+    }
     const limit = typeof args.limit === 'number' && args.limit > 0 ? args.limit : 200
     // A read failure rejects instead of returning []: an empty list would tell the
     // panel the conversation was empty and silently lose the earlier messages.
     return getProjectStore().loadChat(args.projectId, args.chatId, limit)
   })
 
-  ipcMain.handle(PROJECT_CHANNELS.rebindChat, (_event, args: RebindChatArgs) => {
+  ipcMain.handle(PROJECT_CHANNELS.rebindChat, (event, args: RebindChatArgs) => {
     const projectId = typeof args?.projectId === 'string' ? args.projectId : 'default'
     const tempChatId = typeof args?.tempChatId === 'string' ? args.tempChatId : ''
+    if (enforceProjectAuth(event)) {
+      if (!hasChatGrant(event.sender.id, tempChatId)) {
+        throw new Error('project: chat not granted to this view')
+      }
+      if (
+        typeof args?.newFilePath === 'string' &&
+        args.newFilePath &&
+        !bridgeOptions.isPdfPathGranted!(event.sender.id, args.newFilePath)
+      ) {
+        throw new Error('project: path not granted to this view')
+      }
+      if (
+        typeof args?.newChatId === 'string' &&
+        args.newChatId &&
+        !hasChatGrant(event.sender.id, args.newChatId)
+      ) {
+        throw new Error('project: chat not granted to this view')
+      }
+    }
     const store = getProjectStore()
     try {
       // First save moves the temp transcript; Save As can instead copy the active
@@ -723,14 +836,24 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
           if (typeof args.copyOperationId !== 'string' || !args.copyOperationId) {
             return { projectId, chatId: tempChatId }
           }
-          return store.copyChatToFile(projectId, tempChatId, args.newFilePath, args.copyOperationId)
+          const result = store.copyChatToFile(
+            projectId,
+            tempChatId,
+            args.newFilePath,
+            args.copyOperationId,
+          )
+          grantChat(event.sender, result.chatId)
+          return result
         }
-        return store.rebindChatToFile(projectId, tempChatId, args.newFilePath)
+        const result = store.rebindChatToFile(projectId, tempChatId, args.newFilePath)
+        grantChat(event.sender, result.chatId)
+        return result
       }
       if (typeof args?.newChatId === 'string' && args.newChatId) {
         store.rebindChat(projectId, tempChatId, args.newChatId)
       }
       const chatId = args?.newChatId ?? tempChatId
+      grantChat(event.sender, chatId)
       return { projectId, chatId, boundarySeq: store.chatBoundary(chatId, projectId) }
     } catch (err) {
       console.warn('[ai-bridge] project rebindChat failed:', err)
