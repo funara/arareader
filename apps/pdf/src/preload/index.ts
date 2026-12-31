@@ -34,6 +34,10 @@ const api: PdfApi = {
   combinePdfs: (request) => ipcRenderer.invoke(PDF_CHANNELS.combinePdfs, request),
   sanitizePdf: (request) => ipcRenderer.invoke(PDF_CHANNELS.sanitizePdf, request),
   sanitizePreview: (request) => ipcRenderer.invoke(PDF_CHANNELS.sanitizePreview, request),
+  compressPreview: (request) => ipcRenderer.invoke(PDF_CHANNELS.compressPreview, request),
+  compressSave: (request) => ipcRenderer.invoke(PDF_CHANNELS.compressSave, request),
+  compressDiscardPreview: (request) =>
+    ipcRenderer.invoke(PDF_CHANNELS.compressDiscardPreview, request),
   deleteAnnotations: (request) => ipcRenderer.invoke(PDF_CHANNELS.deleteAnnotations, request),
   a11yCheck: (request) => ipcRenderer.invoke(PDF_CHANNELS.a11yCheck, request),
   a11yFix: (request) => ipcRenderer.invoke(PDF_CHANNELS.a11yFix, request),

@@ -56,6 +56,9 @@ export const PDF_CHANNELS = {
   combinePdfs: 'pdf:combine-pdfs',
   sanitizePdf: 'pdf:sanitize-pdf',
   sanitizePreview: 'pdf:sanitize-preview',
+  compressPreview: 'pdf:compress-preview',
+  compressSave: 'pdf:compress-save',
+  compressDiscardPreview: 'pdf:compress-discard-preview',
   deleteAnnotations: 'pdf:delete-annotations',
   dirtyChanged: 'pdf:dirty-changed',
   readModeChanged: 'pdf:read-mode-changed',
@@ -154,6 +157,55 @@ export interface SanitizePreviewRequest {
 
 export type SanitizePreviewResult =
   { ok: true; counts: SanitizeReport } | { ok: false; error: string }
+
+/** Compression presets for PDF resize/recompression */
+export type CompressPreset = 'lossless' | 'balanced' | 'smallest' | 'custom'
+
+export interface CompressPdfOptions {
+  preset: CompressPreset
+  /** Target max effective DPI when downsampling images (custom preset: 72–300) */
+  maxDpi?: number
+  /** JPEG quality 30–95 when recompressing images */
+  imageQuality?: number
+  /** Blank /Info metadata and drop catalog /Metadata XMP stream */
+  stripMetadata?: boolean
+  /** Drop page /Thumb and catalog/page /PieceInfo */
+  stripExtraData?: boolean
+}
+
+export interface CompressPdfStats {
+  originalBytes: number
+  compressedBytes: number
+  imagesRecompressed: number
+  imagesDownsampled: number
+  imagesDeduplicated: number
+  streamsRecompressed: number
+}
+
+export interface CompressPreviewRequest {
+  path: string
+  options: CompressPdfOptions
+}
+
+export type CompressPreviewResult =
+  { ok: true; previewId: string; stats: CompressPdfStats } | { ok: false; error: string }
+
+export interface CompressSaveRequest {
+  path: string
+  sourceVersion?: string
+  previewId?: string
+  options: CompressPdfOptions
+  mode: 'save-as' | 'replace'
+}
+
+export type CompressSaveResult =
+  | { ok: true; savedPath: string; stats: CompressPdfStats; replaced: boolean }
+  | { ok: true; canceled: true }
+  | { ok: false; error: string }
+
+export interface CompressDiscardPreviewRequest {
+  previewId: string
+}
 
 /** Identity of one annotation as the renderer saw it; pdf.js ids are synthesized and unstable,
  * so the file-side match keys on the decoded fields instead. Shared here because both sides
@@ -626,6 +678,9 @@ export interface PdfApi {
   combinePdfs(request: CombinePdfsRequest): Promise<CombinePdfsResult>
   sanitizePdf(request: SanitizePdfRequest): Promise<SanitizeResult>
   sanitizePreview(request: SanitizePreviewRequest): Promise<SanitizePreviewResult>
+  compressPreview(request: CompressPreviewRequest): Promise<CompressPreviewResult>
+  compressSave(request: CompressSaveRequest): Promise<CompressSaveResult>
+  compressDiscardPreview(request: CompressDiscardPreviewRequest): Promise<void>
   deleteAnnotations(request: DeleteAnnotationsRequest): Promise<DeleteAnnotationsResult>
   /** Mirror unsaved-changes state to the main process; drives the save prompt before closing a tab/window */
   setDirty(dirty: boolean): void

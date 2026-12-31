@@ -206,6 +206,8 @@ export function EditPdfLayer({
   beginEdit,
   onEditBlocked,
   onDraftActivity,
+  autoSelectImageId,
+  onAutoSelectConsumed,
 }: {
   doc: PDFDocumentProxy
   /** 1-based PDF page number */
@@ -220,6 +222,9 @@ export function EditPdfLayer({
   beginEdit?: () => (() => void) | null
   onEditBlocked?: () => void
   onDraftActivity: (pageIndex: number, active: boolean) => void
+  /** Newly inserted image ID to select automatically once visible in edit mode */
+  autoSelectImageId?: string | null
+  onAutoSelectConsumed?: () => void
 }): ReactElement {
   const rootRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -611,7 +616,12 @@ export function EditPdfLayer({
     const base = imageEditOf(d.image.id) ?? d.preview ?? ensureImageEdit(d.image)
     if (!base) return
     const start = displayBox(d.rect)
-    const moved: CanvasBox = { ...start, left: start.left + d.dx, top: start.top + d.dy }
+    const disp = geomDispSize(geom)
+    const keepW = Math.min(16, start.width)
+    const keepH = Math.min(16, start.height)
+    const left = Math.min(Math.max(start.left + d.dx, -start.width + keepW), disp.width - keepW)
+    const top = Math.min(Math.max(start.top + d.dy, -start.height + keepH), disp.height - keepH)
+    const moved: CanvasBox = { ...start, left, top }
     onCommit({ ...base, rect: displayBoxToPdf(geom, moved) })
   }
 
@@ -845,17 +855,79 @@ export function EditPdfLayer({
     setSelectedId(null)
   }, [doc, pageNo])
 
-  // Keyboard actions when an image is selected (copy, duplicate, delete)
+  // Auto-select a newly placed additive image once it appears in allImages
+  useEffect(() => {
+    if (!interactive || !autoSelectImageId) return
+    if (allImages.some((img) => img.id === autoSelectImageId)) {
+      setSelectedId(autoSelectImageId)
+      onAutoSelectConsumed?.()
+    }
+  }, [autoSelectImageId, allImages, interactive, onAutoSelectConsumed])
+
+  // Clicking outside the selected image's box, handles, or action bar clears selection
+  useEffect(() => {
+    if (selectedId === null || draft) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (
+        target.closest('.pdf-content-image-box') ||
+        target.closest('.pdf-content-handle') ||
+        target.closest('.pdf-content-actionbar')
+      ) {
+        return
+      }
+      setSelectedId(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [selectedId, draft])
+
+  // Keyboard actions when an image is selected (escape, delete, arrow nudge, copy, duplicate)
   useEffect(() => {
     if (!interactive || !selectedId || draft) return
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+      const active = document.activeElement as HTMLElement | null
+      const isEditable = (el: HTMLElement | null) =>
+        Boolean(
+          el &&
+          (el.tagName === 'INPUT' ||
+            el.tagName === 'TEXTAREA' ||
+            el.tagName === 'SELECT' ||
+            el.isContentEditable),
+        )
+      if (isEditable(target) || isEditable(active)) return
       const currentSelected = allImages.find((img) => img.id === selectedId)
       if (!currentSelected) return
-      if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setSelectedId(null)
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         deleteImage(currentSelected)
+      } else if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        e.preventDefault()
+        const base = ensureImageEdit(currentSelected)
+        if (!base) return
+        const step = e.shiftKey ? 10 : 1
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+        const start = pdfRectToCss(geom, base.rect, 1)
+        const disp = geomDispSize(geom)
+        const keepW = Math.min(16, start.width)
+        const keepH = Math.min(16, start.height)
+        const nextBox: CanvasBox = {
+          ...start,
+          left: Math.min(Math.max(start.left + dx, -start.width + keepW), disp.width - keepW),
+          top: Math.min(Math.max(start.top + dy, -start.height + keepH), disp.height - keepH),
+        }
+        onCommit({ ...base, rect: displayBoxToPdf(geom, nextBox) })
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
         void copyImage(currentSelected)
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) {
@@ -865,7 +937,18 @@ export function EditPdfLayer({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [interactive, selectedId, draft, allImages, deleteImage, copyImage, duplicateImage])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    interactive,
+    selectedId,
+    draft,
+    allImages,
+    geom,
+    onCommit,
+    deleteImage,
+    copyImage,
+    duplicateImage,
+  ])
 
   // ── Render ──
 

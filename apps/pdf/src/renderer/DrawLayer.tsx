@@ -458,16 +458,24 @@ export function DrawLayer({
     const px = e.clientX - svgBox.left
     const py = e.clientY - svgBox.top
     const { start, corner } = resize
-    // Fixed point is the opposite corner; the scale factor follows the dominant axis
+    // Fixed point is the opposite corner
     const fx = corner % 2 === 0 ? start.x + start.w : start.x
     const fy = corner < 2 ? start.y + start.h : start.y
-    const k = Math.max(
-      Math.abs(px - fx) / start.w,
-      Math.abs(py - fy) / start.h,
-      16 / Math.max(start.w, start.h),
-    )
-    const w = start.w * k
-    const h = start.h * k
+    let w: number
+    let h: number
+    if (e.shiftKey) {
+      w = Math.max(16, Math.abs(px - fx))
+      h = Math.max(16, Math.abs(py - fy))
+    } else {
+      // Aspect ratio preserved: the scale factor follows the dominant axis
+      const k = Math.max(
+        Math.abs(px - fx) / start.w,
+        Math.abs(py - fy) / start.h,
+        16 / Math.max(start.w, start.h),
+      )
+      w = start.w * k
+      h = start.h * k
+    }
     setResize({
       ...resize,
       box: { x: corner % 2 === 0 ? fx - w : fx, y: corner < 2 ? fy - h : fy, w, h },
@@ -486,8 +494,9 @@ export function DrawLayer({
 
   /** Live transform mapping a shape's committed box onto the in-progress resize box */
   const resizeTransform = (r: NonNullable<typeof resize>): string => {
-    const k = r.box.w / r.start.w
-    return `translate(${r.box.x - k * r.start.x} ${r.box.y - k * r.start.y}) scale(${k})`
+    const kx = r.box.w / r.start.w
+    const ky = r.box.h / r.start.h
+    return `translate(${r.box.x - kx * r.start.x} ${r.box.y - ky * r.start.y}) scale(${kx} ${ky})`
   }
 
   return (
@@ -557,20 +566,36 @@ export function DrawLayer({
               [box.x, box.y + box.h, 'nesw-resize'],
               [box.x + box.w, box.y + box.h, 'nwse-resize'],
             ]
-            return corners.map(([cx, cy, cursor], i) => (
-              <circle
-                key={i}
-                className="pdf-draw-handle"
-                cx={cx}
-                cy={cy}
-                r={5}
-                style={{ cursor, pointerEvents: 'all' }}
-                onPointerDown={(e) => handleDown(e, sel.id, i, committed)}
-                onPointerMove={handleMove}
-                onPointerUp={handleUp}
-                onPointerCancel={() => setResize(null)}
-              />
-            ))
+            return (
+              <g key={`sel-${sel.id}`}>
+                <rect
+                  className="pdf-draw-sel-box"
+                  x={box.x}
+                  y={box.y}
+                  width={box.w}
+                  height={box.h}
+                  fill="none"
+                  stroke="var(--accent, #1d5bd6)"
+                  strokeWidth={1.5}
+                  strokeDasharray="4 2"
+                  pointerEvents="none"
+                />
+                {corners.map(([cx, cy, cursor], i) => (
+                  <circle
+                    key={i}
+                    className="pdf-draw-handle"
+                    cx={cx}
+                    cy={cy}
+                    r={5}
+                    style={{ cursor, pointerEvents: 'all' }}
+                    onPointerDown={(e) => handleDown(e, sel.id, i, committed)}
+                    onPointerMove={handleMove}
+                    onPointerUp={handleUp}
+                    onPointerCancel={() => setResize(null)}
+                  />
+                ))}
+              </g>
+            )
           })()}
         {live && drawingShape(live, geom, scale)}
         {/* Open polyline/polygon: committed vertices, the segments between them, and a preview

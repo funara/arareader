@@ -513,4 +513,71 @@ describe('EditPdfLayer inline text editor UX', () => {
     const select = container.querySelector<HTMLSelectElement>('.pdf-content-toolbar select')!
     expect(select.value).toBe('original')
   })
+
+  it('auto-selects a newly added image and supports arrow nudge, Shift+arrow, and Escape', async () => {
+    const doc = makeFakeDoc({ str: 'Anchor', width: 60, fontSize: 12 })
+    const addedEdit: PageContentEdit = {
+      id: 'img-add-1',
+      pageIndex: 0,
+      origRect: [0, 0, 0, 0],
+      rect: [100, 500, 220, 620],
+      bgColor: '',
+      kind: 'image',
+      image:
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    }
+    const onCommit = vi.fn()
+    const onAutoSelectConsumed = vi.fn()
+
+    await act(async () => {
+      root.render(
+        createElement(EditPdfLayer, {
+          doc,
+          pageNo: 1,
+          geom: { pw: 612, ph: 792, rot: 0 },
+          scale: 1,
+          editMode: true,
+          edits: [addedEdit],
+          readOnly: false,
+          onCommit,
+          onDraftActivity: vi.fn(),
+          autoSelectImageId: 'img-add-1',
+          onAutoSelectConsumed,
+        }),
+      )
+    })
+    await flush()
+
+    expect(onAutoSelectConsumed).toHaveBeenCalled()
+    expect(container.querySelector('.pdf-content-image-box-selected')).not.toBeNull()
+    expect(container.querySelectorAll('.pdf-content-handle')).toHaveLength(4)
+    expect(container.querySelector('.pdf-content-actionbar')).not.toBeNull()
+
+    // ArrowRight nudges by 1pt
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    const afterRight = onCommit.mock.calls[0]![0] as PageContentEdit
+    expect(afterRight.rect[0]).toBeCloseTo(101, 2)
+    expect(afterRight.rect[2]).toBeCloseTo(221, 2)
+
+    // Shift+ArrowDown nudges by 10pt downward (PDF y decreases)
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(onCommit).toHaveBeenCalledTimes(2)
+    const afterDown = onCommit.mock.calls[1]![0] as PageContentEdit
+    expect(afterDown.rect[1]).toBeCloseTo(490, 2)
+    expect(afterDown.rect[3]).toBeCloseTo(610, 2)
+
+    // Escape deselects the image
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(container.querySelector('.pdf-content-image-box-selected')).toBeNull()
+    expect(container.querySelectorAll('.pdf-content-handle')).toHaveLength(0)
+  })
 })

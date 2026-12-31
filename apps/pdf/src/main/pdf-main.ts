@@ -21,6 +21,12 @@ import type {
   A11yCheckResult,
   CombinePdfsRequest,
   CombinePdfsResult,
+  CompressDiscardPreviewRequest,
+  CompressPdfStats,
+  CompressPreviewRequest,
+  CompressPreviewResult,
+  CompressSaveRequest,
+  CompressSaveResult,
   DuplicatePagesRequest,
   DuplicatePagesResult,
   BeginExportImagesRequest,
@@ -69,6 +75,8 @@ import { applyOutline } from './outline-writer'
 import { collectA11yReport, fixA11yMetadataBytes } from './a11y-check'
 import { deleteAnnotsBytes } from './delete-annots'
 import { collectEmbeddedImages } from './extract-images'
+import { compressPdfBytes, resolveCompressOptions } from './compress-pdf'
+import { createElectronImageRecompressor } from './electron-image-recompressor'
 import { assertPdfFileAtVersion, pdfSourceVersion, readPdfSourceAtVersion } from './source-version'
 
 const tDlg = createI18n({
@@ -78,6 +86,7 @@ const tDlg = createI18n({
     dlgInsert: '选择要插入的 PDF',
     dlgSplit: '拆分 PDF 到文件夹',
     dlgCombine: '合并 PDF 文件',
+    dlgCompress: '保存压缩后的 PDF',
     filterPdf: 'PDF 文档',
     filterText: '文本文件',
     dlgExportText: '导出文本',
@@ -93,6 +102,7 @@ const tDlg = createI18n({
     dlgInsert: 'Choose a PDF to Insert',
     dlgSplit: 'Split PDF into Folder',
     dlgCombine: 'Combine PDF Files',
+    dlgCompress: 'Save Compressed PDF',
     filterPdf: 'PDF Documents',
     filterText: 'Text Files',
     dlgExportText: 'Export Text',
@@ -108,6 +118,7 @@ const tDlg = createI18n({
     dlgInsert: '挿入する PDF を選択',
     dlgSplit: 'PDF をフォルダに分割',
     dlgCombine: 'PDF ファイルを結合',
+    dlgCompress: '圧縮した PDF を保存',
     filterPdf: 'PDF ドキュメント',
     filterText: 'テキストファイル',
     dlgExportText: 'テキストを書き出し',
@@ -123,6 +134,7 @@ const tDlg = createI18n({
     dlgInsert: '삽입할 PDF 선택',
     dlgSplit: 'PDF를 폴더로 분할',
     dlgCombine: 'PDF 파일 병합',
+    dlgCompress: '압축된 PDF 저장',
     filterPdf: 'PDF 문서',
     filterText: '텍스트 파일',
     dlgExportText: '텍스트 내보내기',
@@ -138,6 +150,7 @@ const tDlg = createI18n({
     dlgInsert: 'Choisir un PDF à insérer',
     dlgSplit: 'Diviser le PDF dans un dossier',
     dlgCombine: 'Combiner des fichiers PDF',
+    dlgCompress: 'Enregistrer le PDF compressé',
     filterPdf: 'Documents PDF',
     filterText: 'Fichiers texte',
     dlgExportText: 'Exporter le texte',
@@ -153,6 +166,7 @@ const tDlg = createI18n({
     dlgInsert: 'Einzufügendes PDF wählen',
     dlgSplit: 'PDF in Ordner aufteilen',
     dlgCombine: 'PDF-Dateien zusammenführen',
+    dlgCompress: 'Komprimiertes PDF speichern',
     filterPdf: 'PDF-Dokumente',
     filterText: 'Textdateien',
     dlgExportText: 'Text exportieren',
@@ -168,6 +182,7 @@ const tDlg = createI18n({
     dlgInsert: 'Elegir un PDF para insertar',
     dlgSplit: 'Dividir PDF en carpeta',
     dlgCombine: 'Combinar archivos PDF',
+    dlgCompress: 'Guardar PDF comprimido',
     filterPdf: 'Documentos PDF',
     filterText: 'Archivos de texto',
     dlgExportText: 'Exportar texto',
@@ -183,6 +198,7 @@ const tDlg = createI18n({
     dlgInsert: 'เลือก PDF ที่จะแทรก',
     dlgSplit: 'แยก PDF ไปยังโฟลเดอร์',
     dlgCombine: 'รวมไฟล์ PDF',
+    dlgCompress: 'บันทึก PDF ที่บีบอัด',
     filterPdf: 'เอกสาร PDF',
     filterText: 'ไฟล์ข้อความ',
     dlgExportText: 'ส่งออกข้อความ',
@@ -198,6 +214,7 @@ const tDlg = createI18n({
     dlgInsert: 'Pilih PDF untuk disisipkan',
     dlgSplit: 'Pisah PDF ke Folder',
     dlgCombine: 'Gabung Berkas PDF',
+    dlgCompress: 'Simpan PDF Terkompresi',
     filterPdf: 'Dokumen PDF',
     filterText: 'File Teks',
     dlgExportText: 'Ekspor Teks',
@@ -213,6 +230,7 @@ const tDlg = createI18n({
     dlgInsert: 'Выберите PDF для вставки',
     dlgSplit: 'Разделить PDF в папку',
     dlgCombine: 'Объединить файлы PDF',
+    dlgCompress: 'Сохранить сжатый PDF',
     filterPdf: 'Документы PDF',
     filterText: 'Текстовые файлы',
     dlgExportText: 'Экспорт текста',
@@ -228,6 +246,7 @@ const tDlg = createI18n({
     dlgInsert: 'اختر PDF للإدراج',
     dlgSplit: 'تقسيم PDF إلى مجلد',
     dlgCombine: 'دمج ملفات PDF',
+    dlgCompress: 'حفظ PDF المضغوط',
     filterPdf: 'مستندات PDF',
     filterText: 'ملفات نصية',
     dlgExportText: 'تصدير النص',
@@ -243,6 +262,7 @@ const tDlg = createI18n({
     dlgInsert: 'Escolher um PDF para inserir',
     dlgSplit: 'Dividir PDF em pasta',
     dlgCombine: 'Combinar arquivos PDF',
+    dlgCompress: 'Salvar PDF compactado',
     filterPdf: 'Documentos PDF',
     filterText: 'Arquivos de texto',
     dlgExportText: 'Exportar texto',
@@ -258,6 +278,7 @@ const tDlg = createI18n({
     dlgInsert: 'Scegli un PDF da inserire',
     dlgSplit: 'Dividi PDF in cartella',
     dlgCombine: 'Combina file PDF',
+    dlgCompress: 'Salva PDF compresso',
     filterPdf: 'Documenti PDF',
     filterText: 'File di testo',
     dlgExportText: 'Esporta testo',
@@ -273,6 +294,7 @@ const tDlg = createI18n({
     dlgInsert: 'Wybierz PDF do wstawienia',
     dlgSplit: 'Podziel PDF do folderu',
     dlgCombine: 'Połącz pliki PDF',
+    dlgCompress: 'Zapisz skompresowany PDF',
     filterPdf: 'Dokumenty PDF',
     filterText: 'Pliki tekstowe',
     dlgExportText: 'Eksportuj tekst',
@@ -288,6 +310,7 @@ const tDlg = createI18n({
     dlgInsert: 'Kies een PDF om in te voegen',
     dlgSplit: 'PDF splitsen naar map',
     dlgCombine: 'PDF-bestanden samenvoegen',
+    dlgCompress: 'Gecomprimeerde PDF opslaan',
     filterPdf: 'PDF-documenten',
     filterText: 'Tekstbestanden',
     dlgExportText: 'Tekst exporteren',
@@ -303,6 +326,7 @@ const tDlg = createI18n({
     dlgInsert: 'Pilih PDF untuk disisipkan',
     dlgSplit: 'Pisah PDF ke folder',
     dlgCombine: 'Gabung fail PDF',
+    dlgCompress: 'Simpan PDF Dimampatkan',
     filterPdf: 'Dokumen PDF',
     filterText: 'Fail teks',
     dlgExportText: 'Eksport teks',
@@ -318,6 +342,7 @@ const tDlg = createI18n({
     dlgInsert: 'בחרו PDF להוספה',
     dlgSplit: 'פיצול PDF לתיקייה',
     dlgCombine: 'מיזוג קובצי PDF',
+    dlgCompress: 'שמירת PDF דחוס',
     filterPdf: 'מסמכי PDF',
     filterText: 'קובצי טקסט',
     dlgExportText: 'ייצוא טקסט',
@@ -333,6 +358,7 @@ const tDlg = createI18n({
     dlgInsert: 'सम्मिलित करने के लिए PDF चुनें',
     dlgSplit: 'PDF को फ़ोल्डर में विभाजित करें',
     dlgCombine: 'PDF फ़ाइलें संयोजित करें',
+    dlgCompress: 'संपीड़ित PDF सहेजें',
     filterPdf: 'PDF दस्तावेज़',
     filterText: 'टेक्स्ट फ़ाइलें',
     dlgExportText: 'टेक्स्ट निर्यात करें',
@@ -348,6 +374,7 @@ const tDlg = createI18n({
     dlgInsert: '選擇要插入的 PDF',
     dlgSplit: '拆分 PDF 到資料夾',
     dlgCombine: '合併 PDF 檔案',
+    dlgCompress: '儲存壓縮後的 PDF',
     filterPdf: 'PDF 文件',
     filterText: '文字檔',
     dlgExportText: '匯出文字',
@@ -365,6 +392,7 @@ type DlgKey =
   | 'dlgInsert'
   | 'dlgSplit'
   | 'dlgCombine'
+  | 'dlgCompress'
   | 'filterPdf'
   | 'filterText'
   | 'closeUnsavedMsg'
@@ -426,6 +454,15 @@ interface PngExportSession {
 
 /** Sessions are scoped to the sender WebContents; the renderer never supplies an output path. */
 const pngExportsByWc = new Map<number, Map<string, PngExportSession>>()
+
+interface CachedCompressPreview {
+  previewId: string
+  path: string
+  optionsKey: string
+  bytes: Uint8Array
+  stats: CompressPdfStats
+}
+const compressPreviewsByWc = new Map<number, CachedCompressPreview>()
 
 async function publishPngNoClobber(
   session: PngExportSession,
@@ -1016,6 +1053,121 @@ function registerPdfIpc(): void {
     },
   )
 
+  const validCompressPresets = new Set(['lossless', 'balanced', 'smallest', 'custom'])
+
+  ipcMain.handle(
+    PDF_CHANNELS.compressPreview,
+    async (e, request: CompressPreviewRequest): Promise<CompressPreviewResult> => {
+      const { path, options } = request ?? {}
+      if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
+        return { ok: false, error: 'pdf: path not granted to this view' }
+      }
+      if (!options || !validCompressPresets.has(options.preset)) {
+        return { ok: false, error: 'pdf: invalid compression preset' }
+      }
+      try {
+        const sourceBytes = new Uint8Array(await readFile(path))
+        const result = await compressPdfBytes(
+          sourceBytes,
+          options,
+          createElectronImageRecompressor(),
+        )
+        const previewId = randomUUID()
+        const optionsKey = JSON.stringify(resolveCompressOptions(options))
+        compressPreviewsByWc.set(e.sender.id, {
+          previewId,
+          path,
+          optionsKey,
+          bytes: result.bytes,
+          stats: result.stats,
+        })
+        return { ok: true, previewId, stats: result.stats }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  )
+
+  ipcMain.handle(
+    PDF_CHANNELS.compressDiscardPreview,
+    (e, request: CompressDiscardPreviewRequest): void => {
+      const cached = compressPreviewsByWc.get(e.sender.id)
+      if (cached && cached.previewId === request?.previewId) {
+        compressPreviewsByWc.delete(e.sender.id)
+      }
+    },
+  )
+
+  ipcMain.handle(
+    PDF_CHANNELS.compressSave,
+    async (e, request: CompressSaveRequest): Promise<CompressSaveResult> => {
+      const { path, sourceVersion, previewId, options, mode } = request ?? {}
+      if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
+        return { ok: false, error: 'pdf: path not granted to this view' }
+      }
+      if (!options || !validCompressPresets.has(options.preset)) {
+        return { ok: false, error: 'pdf: invalid compression preset' }
+      }
+      if (mode !== 'save-as' && mode !== 'replace') {
+        return { ok: false, error: 'pdf: invalid compression save mode' }
+      }
+      const win =
+        BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
+      try {
+        if (mode === 'replace' && typeof sourceVersion !== 'string') {
+          return { ok: false, error: PDF_SOURCE_VERSION_REQUIRED_ERROR }
+        }
+        const optionsKey = JSON.stringify(resolveCompressOptions(options))
+        const cached = compressPreviewsByWc.get(e.sender.id)
+        const canReuse =
+          Boolean(previewId) &&
+          cached?.previewId === previewId &&
+          cached?.path === path &&
+          cached?.optionsKey === optionsKey
+
+        let bytes: Uint8Array
+        let stats: CompressPdfStats
+        if (canReuse && cached) {
+          if (mode === 'replace') await assertPdfFileAtVersion(path, sourceVersion!)
+          bytes = cached.bytes
+          stats = cached.stats
+        } else {
+          const sourceBytes =
+            mode === 'replace'
+              ? await readPdfSourceAtVersion(path, sourceVersion!)
+              : await readFile(path)
+          const result = await compressPdfBytes(
+            new Uint8Array(sourceBytes),
+            options,
+            createElectronImageRecompressor(),
+          )
+          bytes = result.bytes
+          stats = result.stats
+        }
+
+        if (mode === 'save-as') {
+          const defaultName = `${basename(path, extname(path))}-compressed.pdf`
+          const saved = await showSaveDialogWithMemory(dialog, win, {
+            title: tm('dlgCompress'),
+            defaultPath: join(dirname(path), defaultName),
+            filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
+          })
+          if (saved.canceled || !saved.filePath) return { ok: true, canceled: true }
+          await atomicWriteFile(saved.filePath, bytes)
+          if (cached?.previewId === previewId) compressPreviewsByWc.delete(e.sender.id)
+          return { ok: true, savedPath: saved.filePath, stats, replaced: false }
+        }
+
+        await assertPdfFileAtVersion(path, sourceVersion!)
+        await atomicWriteFile(path, bytes)
+        if (cached?.previewId === previewId) compressPreviewsByWc.delete(e.sender.id)
+        return { ok: true, savedPath: path, stats, replaced: true }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  )
+
   ipcMain.handle(
     PDF_CHANNELS.deleteAnnotations,
     async (e, request: DeleteAnnotationsRequest): Promise<DeleteAnnotationsResult> => {
@@ -1369,6 +1521,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     const pngExports = pngExportsByWc.get(wcId)
     pngExportsByWc.delete(wcId)
     if (pngExports) for (const session of pngExports.values()) void removePngExport(session)
+    compressPreviewsByWc.delete(wcId)
     closeSaveWaiters.get(wcId)?.(false)
     closeSaveWaiters.delete(wcId)
     closePromptWaiters.get(wcId)?.(false)

@@ -44,6 +44,7 @@ import { PropertiesDialog } from './PropertiesDialog'
 import { SignatureDialog } from './SignatureDialog'
 import type { SignatureData } from './SignatureDialog'
 import { StampDialog } from './StampDialog'
+import { CompressDialog } from './CompressDialog'
 import { DraggableModal } from './DraggableModal'
 import { buildStamps, renderTextBox } from './stamps'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
@@ -559,6 +560,16 @@ const IconSanitize = () => (
     <path d="M9.5 11.5 L11.5 13.5 L14.75 10" />
   </Icon>
 )
+
+const IconCompress = () => (
+  <Icon>
+    <path d="M4.5 9.5h5v-5" />
+    <path d="M9.5 9.5 4 4" />
+    <path d="M19.5 14.5h-5v5" />
+    <path d="M14.5 14.5 20 20" />
+    <rect x="7" y="7" width="10" height="10" rx="2" strokeOpacity="0.45" />
+  </Icon>
+)
 const IconImgStack = () => (
   <Icon>
     <path d="M7.5 8 H16.5 M10 4.5 H19" />
@@ -1001,6 +1012,83 @@ function SignDropOverlay({
   )
 }
 
+interface PendingImage {
+  image: string
+  width: number
+  height: number
+}
+
+/** Landing size for an inserted image: proportional, comfortable on the page, never overflows */
+function imagePlaceSize(
+  img: { width: number; height: number },
+  dispW: number,
+  dispH: number,
+): { width: number; height: number } {
+  const natW = Math.max(img.width, 1)
+  const natH = Math.max(img.height, 1)
+  let width = Math.min(dispW * 0.45, Math.max(natW, 96))
+  width = Math.min(width, dispW * 0.85)
+  let height = (width * natH) / natW
+  const maxH = dispH * 0.6
+  if (height > maxH && height > 0) {
+    const k = maxH / height
+    width *= k
+    height = maxH
+  }
+  return { width, height }
+}
+
+/** Click-to-place overlay for an inserted image: translucent ghost follows cursor, click drops it */
+function ImageDropOverlay({
+  img,
+  dispW,
+  dispH,
+  scale,
+  title,
+  onPlace,
+}: {
+  img: PendingImage
+  dispW: number
+  dispH: number
+  scale: number
+  title: string
+  onPlace: (vx: number, vy: number) => void
+}): ReactElement {
+  const [pt, setPt] = useState<[number, number] | null>(null)
+  const landing = imagePlaceSize(img, dispW, dispH)
+  const w = landing.width * scale
+  const h = landing.height * scale
+  return (
+    <div
+      className="pdf-sign-drop"
+      title={title}
+      onPointerMove={(e) => {
+        const box = e.currentTarget.getBoundingClientRect()
+        setPt([e.clientX - box.left, e.clientY - box.top])
+      }}
+      onPointerLeave={() => setPt(null)}
+      onClick={(e) => {
+        const box = e.currentTarget.getBoundingClientRect()
+        onPlace((e.clientX - box.left) / scale, (e.clientY - box.top) / scale)
+      }}
+    >
+      {pt && (
+        <div
+          className="pdf-sign-ghost"
+          style={{
+            left: Math.min(Math.max(pt[0] - w / 2, 0), Math.max(dispW * scale - w, 0)),
+            top: Math.min(Math.max(pt[1] - h / 2, 0), Math.max(dispH * scale - h, 0)),
+            width: w,
+            height: h,
+          }}
+        >
+          <img src={`data:image/png;base64,${img.image}`} alt="" draggable={false} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function App() {
   const { t, lang: uiLang } = useI18n()
   const [autosaveEnabled, setAutosaveEnabled] = useState(false)
@@ -1149,6 +1237,12 @@ export default function App() {
   const [signDlg, setSignDlg] = useState(false)
   /** Confirmed signature awaiting placement; when non-null the page enters click-to-place mode */
   const [pendingSign, setPendingSign] = useState<SignatureData | null>(null)
+  /** Decoded image awaiting click-to-place drop onto a page */
+  const [pendingImage, setPendingImage] = useState<PendingImage | null>(null)
+  /** Newly placed image to auto-select inside EditPdfLayer */
+  const [autoSelectImage, setAutoSelectImage] = useState<{ pageIndex: number; id: string } | null>(
+    null,
+  )
   const [exporting, setExporting] = useState(false)
   const [showPrintPreview, setShowPrintPreview] = useState(false)
   const [formEdits, setFormEdits] = useState<Map<string, FormValueInput>>(new Map())
@@ -1216,6 +1310,7 @@ export default function App() {
   const [splitPages, setSplitPages] = useState('')
   const [splitInvalid, setSplitInvalid] = useState(false)
   const [sanitizeDlg, setSanitizeDlg] = useState(false)
+  const [compressDlg, setCompressDlg] = useState(false)
   const [sanitizeCfg, setSanitizeCfg] = useState<SanitizeRequest>({
     metadata: true,
     javascript: true,
@@ -1343,6 +1438,12 @@ export default function App() {
       setSanitizePreview(null)
     }
   }
+
+  const openCompressDlg = () =>
+    flushThen(async () => {
+      if (!doc) return
+      setCompressDlg(true)
+    })
 
   const doSanitize = () =>
     flushThen(async () => {
@@ -1509,6 +1610,8 @@ export default function App() {
       setMetadata(null)
       setFileSize(fileData.bytes.byteLength)
       setSelected(null)
+      setPendingImage(null)
+      setAutoSelectImage(null)
       setDeleteToast(false)
       setUndoStack([])
       setRedoStack([])
@@ -2520,6 +2623,8 @@ export default function App() {
 
   /** Picking a draw tool leaves Edit PDF mode, so the two overlays never fight over the page */
   const toggleDrawTool = (tool: DrawTool) => {
+    setPendingSign(null)
+    setPendingImage(null)
     setSelected(null)
     setEditMode(false)
     setDrawTool((v) => (v === tool ? null : tool))
@@ -3422,9 +3527,9 @@ export default function App() {
 
   const curOrigIdx = visList[currentPage - 1] ?? -1
 
-  /** Insert a bitmap (ribbon picker or clipboard) as a drawing centered on the current page */
+  /** Decode a bitmap (ribbon picker or clipboard) and enter click-to-place ghost mode */
   const addImageFile = async (file: File) => {
-    if (readOnly || curOrigIdx < 0) return
+    if (readOnly || readMode || curOrigIdx < 0) return
     const release = beginEdit()
     if (!release) {
       reportBlockedEdit('A file operation is in progress. Please retry adding the image.')
@@ -3432,32 +3537,45 @@ export default function App() {
     }
     try {
       const png = await imageFileToPng(file)
-      const geom = pageGeom(curOrigIdx)
-      const disp = geomDispSize(geom)
-      // Half the displayed page width, aspect ratio kept, centered on the page
-      const width = disp.width / 2
-      const height = (width * png.height) / Math.max(png.width, 1)
-      const rect = displayBoxToPdf(geom, {
-        left: (disp.width - width) / 2,
-        top: (disp.height - height) / 2,
-        width,
-        height,
-      })
-      flushSync(() => {
-        pushUndo()
-        const id = newId()
-        setDrawings((prev) => [
-          ...prev,
-          { id, input: { kind: 'image', pageIndex: curOrigIdx, image: png.image, rect } },
-        ])
-        setSelected(null)
-        setEditMode(false)
-      })
+      if (!png.image) return
+      setPendingSign(null)
+      setDrawTool(null)
+      setSelected(null)
+      setPendingImage(png)
     } catch (err) {
       opFailed(err instanceof Error ? err.message : String(err))
     } finally {
       release()
     }
+  }
+
+  /** Place the pending image onto the clicked page as an editable content-layer image */
+  const placeImage = (origIdx: number, vx: number, vy: number) => {
+    const img = pendingImage
+    if (!img || readOnly || readMode) return
+    const geom = pageGeom(origIdx)
+    const disp = geomDispSize(geom)
+    const { width, height } = imagePlaceSize(img, disp.width, disp.height)
+    const left = Math.min(Math.max(vx - width / 2, 0), Math.max(disp.width - width, 0))
+    const top = Math.min(Math.max(vy - height / 2, 0), Math.max(disp.height - height, 0))
+    const id = `img-add-${newId()}`
+    const edit: PageContentEdit = {
+      id,
+      pageIndex: origIdx,
+      origRect: [0, 0, 0, 0],
+      rect: displayBoxToPdf(geom, { left, top, width, height }),
+      bgColor: '',
+      kind: 'image',
+      image: img.image,
+    }
+    flushSync(() => {
+      commitContentEdit(edit)
+      setPendingImage(null)
+      setDrawTool(null)
+      setSelected(null)
+      setEditMode(true)
+      setAutoSelectImage({ pageIndex: origIdx, id })
+    })
   }
 
   /** Latest addImageFile, so the paste listener below installs exactly once */
@@ -3604,6 +3722,7 @@ export default function App() {
         else if (readMode) setReadMode(false)
         else if (paletteOpen) setPaletteOpen(false)
         else if (organizeOpen) setOrganizeOpen(false)
+        else if (pendingImage) setPendingImage(null)
         else if (pendingSign) setPendingSign(null)
         else if (drawTool) setDrawTool(null)
         else if (selected) setSelected(null)
@@ -3783,6 +3902,7 @@ export default function App() {
    * palette owns filtering and the keyboard contract.
    */
   const enterReadMode = () => {
+    setPendingImage(null)
     setPendingSign(null)
     setDrawTool(null)
     setSelected(null)
@@ -3952,6 +4072,12 @@ export default function App() {
       label: t('exportEmbeddedImages'),
       disabled: exporting,
       run: () => void doExportEmbeddedImages(),
+    },
+    {
+      id: 'compress',
+      label: t('compressTitle'),
+      disabled: exporting || !doc,
+      run: () => void openCompressDlg(),
     },
     {
       id: 'sanitize',
@@ -4259,10 +4385,12 @@ export default function App() {
               >
                 <div className="ribbon-group-items">
                   <button
-                    className="rb-big"
+                    className={`rb-big${pendingImage ? ' active' : ''}`}
                     disabled={readOnly || curOrigIdx < 0}
                     title={t('addImage')}
-                    onClick={() => imageInputRef.current?.click()}
+                    onClick={() =>
+                      pendingImage ? setPendingImage(null) : imageInputRef.current?.click()
+                    }
                   >
                     <span className="rb-big-icon">
                       <IconExportImg />
@@ -4468,10 +4596,12 @@ export default function App() {
                     {t('drawFreeText')}
                   </button>
                   <button
-                    className="rb-big"
+                    className={`rb-big${pendingImage ? ' active' : ''}`}
                     disabled={readOnly || curOrigIdx < 0}
                     title={t('addImage')}
-                    onClick={() => imageInputRef.current?.click()}
+                    onClick={() =>
+                      pendingImage ? setPendingImage(null) : imageInputRef.current?.click()
+                    }
                   >
                     <span className="rb-big-icon">
                       <IconExportImg />
@@ -4539,6 +4669,17 @@ export default function App() {
               {/* Group 4: Protect & Inspect */}
               <div className="ribbon-group" role="group" aria-label={t('ribbonPrivacyAccess')}>
                 <div className="ribbon-group-items">
+                  <button
+                    className="rb-big"
+                    disabled={exporting || !doc}
+                    onClick={() => void openCompressDlg()}
+                    title={t('compressTitle')}
+                  >
+                    <span className="rb-big-icon">
+                      <IconCompress />
+                    </span>
+                    {t('compressTitle')}
+                  </button>
                   <button
                     className="rb-big"
                     disabled={exporting || readOnly}
@@ -4758,10 +4899,12 @@ export default function App() {
                     {t('watermark')}
                   </button>
                   <button
-                    className="rb-big"
+                    className={`rb-big${pendingImage ? ' active' : ''}`}
                     disabled={readOnly || curOrigIdx < 0}
                     title={t('addImage')}
-                    onClick={() => imageInputRef.current?.click()}
+                    onClick={() =>
+                      pendingImage ? setPendingImage(null) : imageInputRef.current?.click()
+                    }
                   >
                     <span className="rb-big-icon">
                       <IconExportImg />
@@ -4965,6 +5108,17 @@ export default function App() {
               {/* Group 6: Document Security */}
               <div className="ribbon-group" role="group" aria-label={t('ribbonPrivacy')}>
                 <div className="ribbon-group-items">
+                  <button
+                    className="rb-big"
+                    disabled={exporting || !doc}
+                    onClick={() => void openCompressDlg()}
+                    title={t('compressTitle')}
+                  >
+                    <span className="rb-big-icon">
+                      <IconCompress />
+                    </span>
+                    {t('compressTitle')}
+                  </button>
                   <button
                     className="rb-big"
                     disabled={exporting || readOnly}
@@ -5614,6 +5768,16 @@ export default function App() {
                               onPlace={(vx, vy) => placeSignature(origIdx, vx, vy)}
                             />
                           )}
+                          {pendingImage && (
+                            <ImageDropOverlay
+                              img={pendingImage}
+                              dispW={geomDispSize(geom).width}
+                              dispH={geomDispSize(geom).height}
+                              scale={scale}
+                              title={t('imagePlaceHint')}
+                              onPlace={(vx, vy) => placeImage(origIdx, vx, vy)}
+                            />
+                          )}
                           {rowVisible && (
                             <>
                               {/* Preview of unsaved stamps; clicking selects the whole watermark/header-footer set */}
@@ -5711,6 +5875,10 @@ export default function App() {
                                 )
                               }
                               onDraftActivity={onDraftActivity}
+                              autoSelectImageId={
+                                autoSelectImage?.pageIndex === origIdx ? autoSelectImage.id : null
+                              }
+                              onAutoSelectConsumed={() => setAutoSelectImage(null)}
                             />
                           )}
                           {rowVisible && (
@@ -5941,6 +6109,7 @@ export default function App() {
                 onCancel={() => setSignDlg(false)}
                 onConfirm={(sig) => {
                   setSignDlg(false)
+                  setPendingImage(null)
                   setPendingSign(sig)
                 }}
               />
@@ -6165,6 +6334,21 @@ export default function App() {
                   </button>
                 </div>
               </DraggableModal>
+            )}
+            {compressDlg && doc && (
+              <CompressDialog
+                filePath={filePath}
+                sourceVersion={sourceVersionForCurrentPath()}
+                readOnly={readOnly}
+                t={t}
+                onClose={() => setCompressDlg(false)}
+                onSaved={({ replaced }) => {
+                  if (replaced) {
+                    setCompressDlg(false)
+                    void refreshAfterDirectWrite()
+                  }
+                }}
+              />
             )}
             {sanitizeDlg && (
               <DraggableModal
