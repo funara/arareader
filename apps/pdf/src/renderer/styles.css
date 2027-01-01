@@ -30,6 +30,8 @@
   --ai-accent: var(--accent);
   --accent-hover: #1749b0;
   --accent-dark: #1749b0;
+  --accent-solid: var(--accent);
+  --accent-solid-hover: var(--accent-hover);
   --accent-soft: rgba(29, 91, 214, 0.09);
   --accent-border: rgba(29, 91, 214, 0.24);
   --active-bg: rgba(29, 91, 214, 0.09);
@@ -56,24 +58,26 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --canvas: #0d0f13;
-  --bg-sidebar: #13161c;
-  --chrome-bg: #13161c;
-  --surface: #181c24;
-  --surface-subtle: #1f2430;
+  --canvas: #111113;
+  --bg-sidebar: #161618;
+  --chrome-bg: #161618;
+  --surface: #1c1c1f;
+  --surface-subtle: #252529;
 
-  --text: #eceff4;
-  --text-dim: #9ba3b4;
-  --text-muted: #687082;
+  --text: #ededef;
+  --text-dim: #a1a1aa;
+  --text-muted: #858590;
 
-  --border-subtle: #222733;
-  --border: #282e3d;
-  --border-strong: #384152;
+  --border-subtle: #26262a;
+  --border: #2e2e33;
+  --border-strong: #3f3f46;
 
   --accent: #4c8dff;
   --ai-accent: var(--accent);
   --accent-hover: #6ba1ff;
   --accent-dark: #6ba1ff;
+  --accent-solid: #2f6fed;
+  --accent-solid-hover: #3b7cf5;
   --accent-soft: rgba(76, 141, 255, 0.14);
   --accent-border: rgba(76, 141, 255, 0.32);
   --active-bg: rgba(76, 141, 255, 0.14);
@@ -94,31 +98,33 @@
   --page-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
   --popup-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
   --modal-shadow: 0 24px 56px rgba(0, 0, 0, 0.58), 0 4px 16px rgba(0, 0, 0, 0.38);
-  --overlay-mask: rgba(5, 7, 11, 0.68);
+  --overlay-mask: rgba(0, 0, 0, 0.66);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
 
-    --canvas: #0d0f13;
-    --bg-sidebar: #13161c;
-    --chrome-bg: #13161c;
-    --surface: #181c24;
-    --surface-subtle: #1f2430;
+    --canvas: #111113;
+    --bg-sidebar: #161618;
+    --chrome-bg: #161618;
+    --surface: #1c1c1f;
+    --surface-subtle: #252529;
 
-    --text: #eceff4;
-    --text-dim: #9ba3b4;
-    --text-muted: #687082;
+    --text: #ededef;
+    --text-dim: #a1a1aa;
+    --text-muted: #858590;
 
-    --border-subtle: #222733;
-    --border: #282e3d;
-    --border-strong: #384152;
+    --border-subtle: #26262a;
+    --border: #2e2e33;
+    --border-strong: #3f3f46;
 
     --accent: #4c8dff;
     --ai-accent: var(--accent);
     --accent-hover: #6ba1ff;
     --accent-dark: #6ba1ff;
+    --accent-solid: #2f6fed;
+    --accent-solid-hover: #3b7cf5;
     --accent-soft: rgba(76, 141, 255, 0.14);
     --accent-border: rgba(76, 141, 255, 0.32);
     --active-bg: rgba(76, 141, 255, 0.14);
@@ -139,7 +145,7 @@
     --page-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
     --popup-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
     --modal-shadow: 0 24px 56px rgba(0, 0, 0, 0.58), 0 4px 16px rgba(0, 0, 0, 0.38);
-    --overlay-mask: rgba(5, 7, 11, 0.68);
+    --overlay-mask: rgba(0, 0, 0, 0.66);
   }
 }
 
@@ -1541,7 +1547,7 @@ textarea {
   padding: 0 22px;
   border: none;
   border-radius: 6px;
-  background: var(--accent);
+  background: var(--accent-solid);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 500;
@@ -1549,7 +1555,7 @@ textarea {
 }
 
 .pdf-password-btn:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--accent-solid-hover);
 }
 
 .pdf-password-btn:disabled {
@@ -1780,14 +1786,14 @@ textarea {
 }
 
 .pdf-modal-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: #ffffff;
 }
 
 .pdf-modal-btn.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-solid-hover);
+  border-color: var(--accent-solid-hover);
 }
 
 /* ---- Full-Text Search Bar ---- */
@@ -2426,8 +2432,8 @@ textarea {
 }
 
 .pdf-sign-tab.active {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: #ffffff;
 }
 
@@ -2855,15 +2861,15 @@ textarea {
 }
 
 .pv-print {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: #ffffff;
   font-weight: 500;
 }
 
 .pv-print:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-solid-hover);
+  border-color: var(--accent-solid-hover);
   color: #ffffff;
 }
 

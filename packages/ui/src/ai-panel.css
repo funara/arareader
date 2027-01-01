@@ -39,6 +39,8 @@
 
   --ai-accent: var(--accent, #1d5bd6);
   --ai-accent-hover: var(--accent-hover, #1749b0);
+  --ai-accent-solid: var(--accent-solid, var(--ai-accent));
+  --ai-accent-solid-hover: var(--accent-solid-hover, var(--ai-accent-hover));
   --ai-accent-soft: var(--accent-soft, rgba(29, 91, 214, 0.09));
   --ai-accent-border: var(--accent-border, rgba(29, 91, 214, 0.24));
 
@@ -55,22 +57,24 @@
 }
 
 [data-theme='dark'] {
-  --ai-bg: var(--chrome-bg, var(--bg-sidebar, #13161c));
-  --ai-surface: var(--surface, #181c24);
-  --ai-surface-subtle: var(--surface-subtle, #1f2430);
+  --ai-bg: var(--chrome-bg, var(--bg-sidebar, #161618));
+  --ai-surface: var(--surface, #1c1c1f);
+  --ai-surface-subtle: var(--surface-subtle, #252529);
   --ai-surface-hover: rgba(255, 255, 255, 0.05);
   --ai-surface-pressed: rgba(255, 255, 255, 0.09);
 
-  --ai-text: var(--text, var(--text-primary, #eceff4));
-  --ai-text-secondary: var(--text-dim, var(--text-secondary, #9ba3b4));
-  --ai-text-muted: var(--text-muted, #687082);
+  --ai-text: var(--text, var(--text-primary, #ededef));
+  --ai-text-secondary: var(--text-dim, var(--text-secondary, #a1a1aa));
+  --ai-text-muted: var(--text-muted, #858590);
 
-  --ai-border-subtle: var(--border-subtle, #222733);
-  --ai-border: var(--border, #282e3d);
-  --ai-border-strong: var(--border-strong, #384152);
+  --ai-border-subtle: var(--border-subtle, #26262a);
+  --ai-border: var(--border, #2e2e33);
+  --ai-border-strong: var(--border-strong, #3f3f46);
 
   --ai-accent: var(--accent, #4c8dff);
   --ai-accent-hover: var(--accent-hover, #6ba1ff);
+  --ai-accent-solid: var(--accent-solid, #2f6fed);
+  --ai-accent-solid-hover: var(--accent-solid-hover, #3b7cf5);
   --ai-accent-soft: var(--accent-soft, rgba(76, 141, 255, 0.14));
   --ai-accent-border: var(--accent-border, rgba(76, 141, 255, 0.32));
 
@@ -88,22 +92,24 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --ai-bg: var(--chrome-bg, var(--bg-sidebar, #13161c));
-    --ai-surface: var(--surface, #181c24);
-    --ai-surface-subtle: var(--surface-subtle, #1f2430);
+    --ai-bg: var(--chrome-bg, var(--bg-sidebar, #161618));
+    --ai-surface: var(--surface, #1c1c1f);
+    --ai-surface-subtle: var(--surface-subtle, #252529);
     --ai-surface-hover: rgba(255, 255, 255, 0.05);
     --ai-surface-pressed: rgba(255, 255, 255, 0.09);
 
-    --ai-text: var(--text, var(--text-primary, #eceff4));
-    --ai-text-secondary: var(--text-dim, var(--text-secondary, #9ba3b4));
-    --ai-text-muted: var(--text-muted, #687082);
+    --ai-text: var(--text, var(--text-primary, #ededef));
+    --ai-text-secondary: var(--text-dim, var(--text-secondary, #a1a1aa));
+    --ai-text-muted: var(--text-muted, #858590);
 
-    --ai-border-subtle: var(--border-subtle, #222733);
-    --ai-border: var(--border, #282e3d);
-    --ai-border-strong: var(--border-strong, #384152);
+    --ai-border-subtle: var(--border-subtle, #26262a);
+    --ai-border: var(--border, #2e2e33);
+    --ai-border-strong: var(--border-strong, #3f3f46);
 
     --ai-accent: var(--accent, #4c8dff);
     --ai-accent-hover: var(--accent-hover, #6ba1ff);
+    --ai-accent-solid: var(--accent-solid, #2f6fed);
+    --ai-accent-solid-hover: var(--accent-solid-hover, #3b7cf5);
     --ai-accent-soft: var(--accent-soft, rgba(76, 141, 255, 0.14));
     --ai-accent-border: var(--accent-border, rgba(76, 141, 255, 0.32));
 
@@ -556,7 +562,7 @@
 }
 
 .ai-hub-context-action:hover {
-  background: var(--ai-accent);
+  background: var(--ai-accent-solid);
   color: #ffffff;
 }
 
@@ -706,9 +712,9 @@
   margin-top: 4px;
   height: 32px;
   padding: 0 12px;
-  border: 1px solid var(--ai-accent);
+  border: 1px solid var(--ai-accent-solid);
   border-radius: 6px;
-  background: var(--ai-accent);
+  background: var(--ai-accent-solid);
   color: #ffffff;
   font-size: 12px;
   font-weight: 500;
@@ -717,8 +723,8 @@
 }
 
 .ai-unconfigured-button:hover {
-  background: var(--ai-accent-hover);
-  border-color: var(--ai-accent-hover);
+  background: var(--ai-accent-solid-hover);
+  border-color: var(--ai-accent-solid-hover);
 }
 
 /* ---- Chat Messages ---- */
@@ -944,7 +950,7 @@
 }
 
 .ai-jump-badge:hover {
-  background: var(--ai-accent);
+  background: var(--ai-accent-solid);
   color: #ffffff;
 }
 
@@ -1625,7 +1631,7 @@
   height: 28px;
   border: none;
   border-radius: 7px;
-  background: var(--ai-accent);
+  background: var(--ai-accent-solid);
   color: #ffffff;
   cursor: pointer;
   padding: 0;
@@ -1636,7 +1642,7 @@
 }
 
 .ai-send-btn:hover:not(:disabled) {
-  background: var(--ai-accent-hover);
+  background: var(--ai-accent-solid-hover);
 }
 
 .ai-send-btn:disabled {

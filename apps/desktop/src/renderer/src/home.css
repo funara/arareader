@@ -34,6 +34,8 @@
   /* Brand & Interactive Accent (Editorial Cobalt) */
   --accent: #1d5bd6;
   --accent-hover: #1749b0;
+  --accent-solid: var(--accent);
+  --accent-solid-hover: var(--accent-hover);
   --accent-soft: rgba(29, 91, 214, 0.08);
   --accent-border: rgba(29, 91, 214, 0.24);
   --badge-bg: rgba(29, 91, 214, 0.09);
@@ -68,24 +70,26 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --canvas: #0d0f13;
-  --bg-sidebar: #13161c;
-  --bg-content: #181c24;
-  --surface: #181c24;
-  --surface-subtle: #1f2430;
-  --bg-elevated: #1c212c;
+  --canvas: #111113;
+  --bg-sidebar: #161618;
+  --bg-content: #1c1c1f;
+  --surface: #1c1c1f;
+  --surface-subtle: #252529;
+  --bg-elevated: #222226;
 
-  --text-primary: #eceff4;
-  --text-secondary: #9ba3b4;
-  --text-muted: #687082;
+  --text-primary: #ededef;
+  --text-secondary: #a1a1aa;
+  --text-muted: #858590;
 
-  --border-subtle: #222733;
-  --border: #282e3d;
-  --border-hover: #384152;
-  --border-strong: #465066;
+  --border-subtle: #26262a;
+  --border: #2e2e33;
+  --border-hover: #3f3f46;
+  --border-strong: #52525b;
 
   --accent: #4c8dff;
   --accent-hover: #6ba1ff;
+  --accent-solid: #2f6fed;
+  --accent-solid-hover: #3b7cf5;
   --accent-soft: rgba(76, 141, 255, 0.13);
   --accent-border: rgba(76, 141, 255, 0.32);
   --badge-bg: rgba(76, 141, 255, 0.14);
@@ -107,31 +111,33 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.36), 0 1px 4px rgba(0, 0, 0, 0.24);
   --shadow-modal: 0 24px 56px rgba(0, 0, 0, 0.58), 0 4px 16px rgba(0, 0, 0, 0.38);
-  --overlay-bg: rgba(5, 7, 11, 0.68);
+  --overlay-bg: rgba(0, 0, 0, 0.66);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
 
-    --canvas: #0d0f13;
-    --bg-sidebar: #13161c;
-    --bg-content: #181c24;
-    --surface: #181c24;
-    --surface-subtle: #1f2430;
-    --bg-elevated: #1c212c;
+    --canvas: #111113;
+    --bg-sidebar: #161618;
+    --bg-content: #1c1c1f;
+    --surface: #1c1c1f;
+    --surface-subtle: #252529;
+    --bg-elevated: #222226;
 
-    --text-primary: #eceff4;
-    --text-secondary: #9ba3b4;
-    --text-muted: #687082;
+    --text-primary: #ededef;
+    --text-secondary: #a1a1aa;
+    --text-muted: #858590;
 
-    --border-subtle: #222733;
-    --border: #282e3d;
-    --border-hover: #384152;
-    --border-strong: #465066;
+    --border-subtle: #26262a;
+    --border: #2e2e33;
+    --border-hover: #3f3f46;
+    --border-strong: #52525b;
 
     --accent: #4c8dff;
     --accent-hover: #6ba1ff;
+    --accent-solid: #2f6fed;
+    --accent-solid-hover: #3b7cf5;
     --accent-soft: rgba(76, 141, 255, 0.13);
     --accent-border: rgba(76, 141, 255, 0.32);
     --badge-bg: rgba(76, 141, 255, 0.14);
@@ -153,7 +159,7 @@
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
     --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.36), 0 1px 4px rgba(0, 0, 0, 0.24);
     --shadow-modal: 0 24px 56px rgba(0, 0, 0, 0.58), 0 4px 16px rgba(0, 0, 0, 0.38);
-    --overlay-bg: rgba(5, 7, 11, 0.68);
+    --overlay-bg: rgba(0, 0, 0, 0.66);
   }
 }
 
@@ -663,9 +669,9 @@ textarea {
   gap: 7px;
   height: 36px;
   padding: 0 15px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-solid);
   border-radius: var(--radius-sm);
-  background: var(--accent);
+  background: var(--accent-solid);
   color: #ffffff;
   font-size: 13px;
   font-weight: 500;
@@ -678,8 +684,8 @@ textarea {
 }
 
 .open-file-button:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-solid-hover);
+  border-color: var(--accent-solid-hover);
 }
 
 .home-action-button {
@@ -746,15 +752,15 @@ textarea {
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: var(--accent-solid);
   color: #ffffff;
-  border-color: var(--accent);
+  border-color: var(--accent-solid);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-solid-hover);
+  border-color: var(--accent-solid-hover);
 }
 
 .btn-secondary {
@@ -1878,6 +1884,12 @@ textarea {
   cursor: pointer;
 }
 
+.esign-upload-box.empty {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-hover);
+}
+
 .esign-upload-box img {
   max-width: 100%;
   max-height: 86px;
@@ -2486,14 +2498,14 @@ textarea {
 }
 
 .ai-provider-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: #ffffff;
 }
 
 .ai-provider-btn.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-solid-hover);
+  border-color: var(--accent-solid-hover);
 }
 
 .ai-provider-btn:disabled {
