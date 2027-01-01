@@ -26,14 +26,14 @@ test('PDF WebContentsView dialogs have names, contain focus, submit on Enter, an
     await expect(split).toHaveAttribute('aria-modal', 'true')
     await expect(split.locator('.pdf-modal-input')).toBeFocused()
 
-    const radios = split.getByRole('radio')
+    const firstFocus = split.locator('.pdf-modal-close')
     const lastAction = split.getByRole('button', { name: 'OK' })
-    await radios.first().focus()
+    await firstFocus.focus()
     await pdf.keyboard.press('Shift+Tab')
     await expect(lastAction).toBeFocused()
     await lastAction.focus()
     await pdf.keyboard.press('Tab')
-    await expect(radios.first()).toBeFocused()
+    await expect(firstFocus).toBeFocused()
 
     await pdf.keyboard.press('Escape')
     await expect(split).toHaveCount(0)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { CompressPdfOptions, CompressPdfStats, CompressPreset } from '../shared/ipc'
 import type { TFunc } from './i18n/locale'
-import { DraggableModal } from './DraggableModal'
+import { DraggableModal, ModalHeader } from './DraggableModal'
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B'
@@ -175,7 +175,12 @@ export function CompressDialog({
         if (!saving) onClose()
       }}
     >
-      <div className="pdf-modal-title">{t('compressTitle')}</div>
+      <ModalHeader
+        title={t('compressTitle')}
+        onClose={onClose}
+        closeLabel={t('cancel')}
+        disabled={saving}
+      />
 
       <div className="pdf-compress-presets" role="radiogroup" aria-label={t('compressTitle')}>
         {PRESETS.map((p) => (
@@ -297,9 +302,6 @@ export function CompressDialog({
       )}
 
       <div className="pdf-modal-actions">
-        <button type="button" className="pdf-modal-btn" onClick={onClose} disabled={saving}>
-          {t('cancel')}
-        </button>
         <button
           type="button"
           className="pdf-modal-btn"

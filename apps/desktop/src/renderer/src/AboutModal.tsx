@@ -37,7 +37,31 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
       }}
     >
       <div className="modal">
-        <h3>{t('aboutTitle')}</h3>
+        <div className="about-modal-head">
+          <h3>{t('aboutTitle')}</h3>
+          <button
+            type="button"
+            className="ai-provider-close"
+            onClick={onClose}
+            aria-label={t('close')}
+            title={t('close')}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
         <p className="about-tagline">{t('tagline')}</p>
         <dl className="about-rows">
           <dt>{t('versionLabel')}</dt>
@@ -51,11 +75,6 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
             </button>
           </dd>
         </dl>
-        <div className="modal-buttons">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            {t('close')}
-          </button>
-        </div>
       </div>
     </div>
   )

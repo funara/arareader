@@ -1831,9 +1831,6 @@ export function ProviderModal({
       )}
 
       <div className="ai-provider-actions">
-        <button type="button" className="ai-provider-btn" onClick={onClose}>
-          Cancel
-        </button>
         <button
           type="button"
           className="ai-provider-btn primary"

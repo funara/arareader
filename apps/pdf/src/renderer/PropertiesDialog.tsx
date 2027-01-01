@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { MetadataInput } from '../shared/ipc'
 import type { TFunc } from './i18n/locale'
-import { DraggableModal } from './DraggableModal'
+import { DraggableModal, ModalHeader } from './DraggableModal'
 
 interface RawInfo {
   Title?: string
@@ -95,7 +95,7 @@ export function PropertiesDialog({
 
   return (
     <DraggableModal className="pdf-modal-wide" onMaskClick={onCancel}>
-      <div className="pdf-modal-title">{t('propsTitle')}</div>
+      <ModalHeader title={t('propsTitle')} onClose={onCancel} closeLabel={t('cancel')} />
       {edit('title', t('propTitle'))}
       {edit('author', t('propAuthor'))}
       {edit('subject', t('propSubject'))}
@@ -109,16 +109,13 @@ export function PropertiesDialog({
         {row(t('propCreated'), fmtPdfDate(info?.CreationDate))}
         {row(t('propModified'), fmtPdfDate(info?.ModDate))}
       </div>
-      <div className="pdf-modal-actions">
-        <button type="button" className="pdf-modal-btn" onClick={onCancel}>
-          {readOnly ? t('ok') : t('cancel')}
-        </button>
-        {!readOnly && (
+      {!readOnly && (
+        <div className="pdf-modal-actions">
           <button type="button" className="pdf-modal-btn primary" onClick={() => onApply(form)}>
             {t('ok')}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </DraggableModal>
   )
 }

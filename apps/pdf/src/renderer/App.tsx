@@ -47,7 +47,7 @@ import { StampDialog } from './StampDialog'
 import { CompressDialog } from './CompressDialog'
 import { OcrDialog } from './OcrDialog'
 import type { OcrSessionState } from './OcrDialog'
-import { DraggableModal } from './DraggableModal'
+import { DraggableModal, ModalHeader } from './DraggableModal'
 import { buildStamps, renderTextBox } from './stamps'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
 import { buildSearchIndex, indexToText, searchInIndex } from './search'
@@ -6194,9 +6194,11 @@ export default function App() {
                 ariaLabel={notePrompt.kind === 'freetext' ? t('drawFreeText') : t('noteTitle')}
                 onMaskClick={() => setNotePrompt(null)}
               >
-                <div className="pdf-modal-title">
-                  {notePrompt.kind === 'freetext' ? t('drawFreeText') : t('noteTitle')}
-                </div>
+                <ModalHeader
+                  title={notePrompt.kind === 'freetext' ? t('drawFreeText') : t('noteTitle')}
+                  onClose={() => setNotePrompt(null)}
+                  closeLabel={t('cancel')}
+                />
                 <textarea
                   className="pdf-modal-textarea"
                   value={noteText}
@@ -6209,13 +6211,6 @@ export default function App() {
                   }}
                 />
                 <div className="pdf-modal-actions">
-                  <button
-                    type="button"
-                    className="pdf-modal-btn"
-                    onClick={() => setNotePrompt(null)}
-                  >
-                    {t('cancel')}
-                  </button>
                   <button
                     type="button"
                     className="pdf-modal-btn primary"
@@ -6244,15 +6239,17 @@ export default function App() {
                     confirmOutlinePrompt()
                   }}
                 >
-                  <div className="pdf-modal-title">
-                    {t(
+                  <ModalHeader
+                    title={t(
                       outlinePrompt.mode === 'rename'
                         ? 'outlineRename'
                         : outlinePrompt.mode === 'add'
                           ? 'outlineAdd'
                           : 'outlineAddChild',
                     )}
-                  </div>
+                    onClose={() => setOutlinePrompt(null)}
+                    closeLabel={t('cancel')}
+                  />
                   <input
                     className="pdf-modal-input"
                     value={outlinePrompt.text}
@@ -6263,13 +6260,6 @@ export default function App() {
                     }}
                   />
                   <div className="pdf-modal-actions">
-                    <button
-                      type="button"
-                      className="pdf-modal-btn"
-                      onClick={() => setOutlinePrompt(null)}
-                    >
-                      {t('cancel')}
-                    </button>
                     <button
                       type="submit"
                       className="pdf-modal-btn primary"
@@ -6283,7 +6273,11 @@ export default function App() {
             )}
             {a11yDlg && a11yReport && (
               <DraggableModal ariaLabel={t('a11yTitle')} onMaskClick={() => setA11yDlg(false)}>
-                <div className="pdf-modal-title">{t('a11yTitle')}</div>
+                <ModalHeader
+                  title={t('a11yTitle')}
+                  onClose={() => setA11yDlg(false)}
+                  closeLabel={t('cancel')}
+                />
                 <div className="pdf-modal-hint">
                   {t('totalPagesN', { n: a11yReport.pageCount })}
                 </div>
@@ -6311,30 +6305,27 @@ export default function App() {
                     {t('a11yFixHint', { lang: htmlLang(uiLang) })}
                   </div>
                 )}
-                <div className="pdf-modal-actions">
-                  {a11yMetaFail(a11yReport.rules) && (
+                {a11yMetaFail(a11yReport.rules) && (
+                  <div className="pdf-modal-actions">
                     <button
                       type="button"
-                      className="pdf-modal-btn"
+                      className="pdf-modal-btn primary"
                       disabled={readOnly || exporting}
                       onClick={() => void doA11yFix()}
                     >
                       {t('a11yFix')}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="pdf-modal-btn primary"
-                    onClick={() => setA11yDlg(false)}
-                  >
-                    {t('ok')}
-                  </button>
-                </div>
+                  </div>
+                )}
               </DraggableModal>
             )}
             {splitDlg && (
               <DraggableModal ariaLabel={t('splitPdf')} onMaskClick={() => setSplitDlg(false)}>
-                <div className="pdf-modal-title">{t('splitPdf')}</div>
+                <ModalHeader
+                  title={t('splitPdf')}
+                  onClose={() => setSplitDlg(false)}
+                  closeLabel={t('cancel')}
+                />
                 <div className="pdf-modal-choices">
                   {(['every', 'at', 'bookmark'] as const).map((m) => (
                     <label key={m} className="pdf-modal-choice">
@@ -6395,13 +6386,6 @@ export default function App() {
                 <div className="pdf-modal-actions">
                   <button
                     type="button"
-                    className="pdf-modal-btn"
-                    onClick={() => setSplitDlg(false)}
-                  >
-                    {t('cancel')}
-                  </button>
-                  <button
-                    type="button"
                     className="pdf-modal-btn primary"
                     onClick={() => void doSplit()}
                   >
@@ -6458,7 +6442,11 @@ export default function App() {
                 ariaLabel={t('sanitizeTitle')}
                 onMaskClick={() => setSanitizeDlg(false)}
               >
-                <div className="pdf-modal-title">{t('sanitizeTitle')}</div>
+                <ModalHeader
+                  title={t('sanitizeTitle')}
+                  onClose={() => setSanitizeDlg(false)}
+                  closeLabel={t('cancel')}
+                />
                 {sanitizeReport ? (
                   <>
                     {/* The report phase: numbers are language-neutral, so the counts reuse the
@@ -6473,15 +6461,6 @@ export default function App() {
                     {SANITIZE_ROWS.every((row) => sanitizeReport[row.key] === 0) && (
                       <div className="pdf-modal-hint">0</div>
                     )}
-                    <div className="pdf-modal-actions">
-                      <button
-                        type="button"
-                        className="pdf-modal-btn primary"
-                        onClick={() => setSanitizeDlg(false)}
-                      >
-                        {t('ok')}
-                      </button>
-                    </div>
                   </>
                 ) : (
                   <>
@@ -6507,13 +6486,6 @@ export default function App() {
                     <div className="pdf-modal-actions">
                       <button
                         type="button"
-                        className="pdf-modal-btn"
-                        onClick={() => setSanitizeDlg(false)}
-                      >
-                        {t('cancel')}
-                      </button>
-                      <button
-                        type="button"
                         className="pdf-modal-btn primary"
                         onClick={() => void doSanitize()}
                       >
@@ -6529,7 +6501,11 @@ export default function App() {
                 ariaLabel={t('extractRangeTitle')}
                 onMaskClick={() => setExtractDlg(false)}
               >
-                <div className="pdf-modal-title">{t('extractRangeTitle')}</div>
+                <ModalHeader
+                  title={t('extractRangeTitle')}
+                  onClose={() => setExtractDlg(false)}
+                  closeLabel={t('cancel')}
+                />
                 <input
                   className={`pdf-modal-input${extractInvalid ? ' invalid' : ''}`}
                   value={extractInput}
@@ -6545,13 +6521,6 @@ export default function App() {
                   }}
                 />
                 <div className="pdf-modal-actions">
-                  <button
-                    type="button"
-                    className="pdf-modal-btn"
-                    onClick={() => setExtractDlg(false)}
-                  >
-                    {t('cancel')}
-                  </button>
                   <button type="button" className="pdf-modal-btn primary" onClick={confirmExtract}>
                     {t('ok')}
                   </button>

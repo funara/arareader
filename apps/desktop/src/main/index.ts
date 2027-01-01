@@ -327,7 +327,7 @@ function openSettingsWindow(section: 'profile' | 'ai' | 'esign' | 'general' = 'a
   }
   const parentBounds = mainWindow.getBounds()
   const width = 760
-  const height = 580
+  const height = 624
   const x = Math.round(parentBounds.x + (parentBounds.width - width) / 2)
   const y = Math.round(parentBounds.y + (parentBounds.height - height) / 2)
   const win = new BrowserWindow({

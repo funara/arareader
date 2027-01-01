@@ -55,6 +55,51 @@ function syncModalStack(stack: ModalEntry[]): void {
 }
 
 /**
+ * Shared header row for draggable PDF modals: title on the left and a single
+ * consistent × close button on the right (paired with Escape to dismiss).
+ */
+export function ModalHeader({
+  title,
+  onClose,
+  closeLabel = 'Close',
+  disabled = false,
+}: {
+  title: string
+  onClose: () => void
+  closeLabel?: string
+  disabled?: boolean
+}): ReactElement {
+  return (
+    <div className="pdf-modal-header">
+      <div className="pdf-modal-title">{title}</div>
+      <button
+        type="button"
+        className="pdf-modal-close"
+        aria-label={closeLabel}
+        title={closeLabel}
+        disabled={disabled}
+        onClick={onClose}
+      >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+  )
+}
+
+/**
  * Universal draggable wrapper for editor modals.
  * Allows smooth repositioning by dragging the title/header bar, with pointer capture
  * and viewport clamping so modals never fly off-screen.

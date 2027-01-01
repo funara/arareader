@@ -1620,9 +1620,45 @@ textarea {
 }
 
 .pdf-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.pdf-modal-header .pdf-modal-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.pdf-modal-close {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.pdf-modal-close:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.pdf-modal-close:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .pdf-modal-title {

@@ -9,7 +9,7 @@ import {
 import type { AiSettings } from '@arareader/ai-provider'
 import type { OcrCapability, OcrLineResult } from '../shared/ipc'
 import type { TFunc } from './i18n/locale'
-import { DraggableModal } from './DraggableModal'
+import { DraggableModal, ModalHeader } from './DraggableModal'
 
 type OcrMode = 'local' | 'ai'
 type OcrPageScope = 'current' | 'custom'
@@ -316,32 +316,12 @@ export function OcrDialog({
         if (!running && !embedding) onClose()
       }}
     >
-      <div className="pdf-modal-header pdf-ocr-head">
-        <div className="pdf-modal-title">{t('ocrTitle')}</div>
-        <button
-          type="button"
-          className="pdf-ocr-close"
-          aria-label={t('ocrClose')}
-          title={t('ocrClose')}
-          disabled={running || embedding}
-          onClick={onClose}
-        >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
+      <ModalHeader
+        title={t('ocrTitle')}
+        onClose={onClose}
+        closeLabel={t('ocrClose')}
+        disabled={running || embedding}
+      />
 
       <div className="pdf-compress-presets" role="radiogroup" aria-label={t('ocrTitle')}>
         <button

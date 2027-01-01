@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import { DEFAULT_HEADER_FOOTER, DEFAULT_WATERMARK } from './stamps'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
 import type { TFunc } from './i18n/locale'
-import { DraggableModal } from './DraggableModal'
+import { DraggableModal, ModalHeader } from './DraggableModal'
 
 const WM_COLORS = ['#d0342c', '#8a8a8a', '#2b66ff', '#217346']
 
@@ -160,7 +160,7 @@ export function StampDialog({
 
   return (
     <DraggableModal className="pdf-modal-stamp" onMaskClick={onCancel}>
-      <div className="pdf-modal-title">{t('stampTitle')}</div>
+      <ModalHeader title={t('stampTitle')} onClose={onCancel} closeLabel={t('cancel')} />
       <div className="pdf-sign-tabs">
         <button
           type="button"
@@ -309,9 +309,6 @@ export function StampDialog({
       )}
 
       <div className="pdf-modal-actions">
-        <button type="button" className="pdf-modal-btn" onClick={onCancel}>
-          {t('cancel')}
-        </button>
         <button
           type="button"
           className="pdf-modal-btn primary"

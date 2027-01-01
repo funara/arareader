@@ -356,13 +356,6 @@ export function ChangelogModal({ onClose, updateState, onRestart }: ChangelogMod
                     <span>{isChecking ? 'Checking…' : 'Check for Updates'}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={`btn ${isDownloaded ? 'btn-secondary' : 'btn-primary'} cl-btn-done`}
-                  onClick={onClose}
-                >
-                  Done
-                </button>
               </div>
             </footer>
           )

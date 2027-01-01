@@ -3,7 +3,7 @@ import type { ChangeEvent, PointerEvent as ReactPointerEvent, ReactElement } fro
 import type { SavedSignatureItem } from '../shared/ipc'
 import { cssRgb } from './DrawLayer'
 import type { TFunc } from './i18n/locale'
-import { DraggableModal } from './DraggableModal'
+import { DraggableModal, ModalHeader } from './DraggableModal'
 import { createQrSignature, defaultQrSignatureLayout, signaturePreviewSize } from './qr-signature'
 import type { QrSignatureLayout } from './qr-signature'
 
@@ -577,7 +577,7 @@ export function SignatureDialog({
       className={`pdf-modal-signature${mode === 'qr' && withPrimary ? ' pdf-modal-signature-layout' : ''}`}
       onMaskClick={onCancel}
     >
-      <div className="pdf-modal-title">{t('signTitle')}</div>
+      <ModalHeader title={t('signTitle')} onClose={onCancel} closeLabel={t('cancel')} />
       <div className="pdf-sign-tabs">
         <button
           className={`pdf-sign-tab${mode === 'saved' ? ' active' : ''}`}
@@ -890,9 +890,6 @@ export function SignatureDialog({
             Save to Vault
           </label>
         )}
-        <button type="button" className="pdf-modal-btn" onClick={onCancel}>
-          {t('cancel')}
-        </button>
         <button
           type="button"
           className="pdf-modal-btn primary"

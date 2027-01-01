@@ -1246,6 +1246,13 @@ textarea {
   gap: 12px;
 }
 
+.about-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .modal h3 {
   margin: 0;
   font-size: 16px;
@@ -1510,8 +1517,8 @@ textarea {
 .ai-provider-modal.settings-modal {
   width: 720px;
   max-width: calc(100vw - 48px);
-  height: 540px;
-  max-height: calc(100vh - 64px);
+  height: 620px;
+  max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;
 }
@@ -1596,13 +1603,36 @@ textarea {
   overflow-y: auto;
   min-width: 0;
   min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.settings-pane:hover {
+  scrollbar-color: var(--border-hover) transparent;
+}
+
+.settings-pane::-webkit-scrollbar {
+  width: 6px;
+}
+
+.settings-pane::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.settings-pane::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: transparent;
+}
+
+.settings-pane:hover::-webkit-scrollbar-thumb {
+  background: var(--border-hover);
 }
 
 .settings-section-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px 22px;
+  gap: 12px;
+  padding: 14px 22px 16px;
 }
 
 .settings-section-intro h4,
@@ -2108,7 +2138,7 @@ textarea {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
-  margin: 16px 22px 0;
+  margin: 14px 22px 0;
   padding: 4px;
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
@@ -2156,8 +2186,8 @@ textarea {
 .ai-provider-fields {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px 22px;
+  gap: 12px;
+  padding: 14px 22px 16px;
 }
 
 .ai-provider-field {
