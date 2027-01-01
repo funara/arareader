@@ -1,6 +1,7 @@
 export type {
   AiChatRequest,
   AiChatResponse,
+  AiImageInput,
   AiModelMeta,
   AiProviderConfig,
   AiProviderId,
@@ -19,6 +20,8 @@ export {
   GOOGLE_PROVIDER,
   activeProviderConfig,
   defaultAiSettings,
+  effectiveOcrModel,
+  isLikelyVisionModel,
   isProviderConfigured,
   mergeAiSettings,
   redactAiSettings,

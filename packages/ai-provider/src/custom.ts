@@ -1,7 +1,7 @@
 import type { AgentMessage, AgentToolCall, AgentToolDef } from '@arareader/agent-core'
 import { httpBodyDetail } from './http-error'
 import { readSseStream } from './sse'
-import type { AiChatResponse, AiProviderConfig } from './types'
+import type { AiChatResponse, AiImageInput, AiProviderConfig } from './types'
 
 /**
  * 'custom' provider: a user-configured OpenAI-compatible endpoint hit directly
@@ -141,10 +141,16 @@ export async function chatCustom(
   system: string,
   user: string,
   signal?: AbortSignal,
+  images?: AiImageInput[],
 ): Promise<AiChatResponse> {
   const response = await post(
     config,
-    { model: config.model, messages: toOpenAiMessages(system, [{ role: 'user', text: user }]) },
+    {
+      model: config.model,
+      messages: toOpenAiMessages(system, [
+        { role: 'user', text: user, ...(images?.length ? { images } : {}) },
+      ]),
+    },
     signal ?? new AbortController().signal,
   )
   const json = (await response.json()) as {

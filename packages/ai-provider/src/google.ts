@@ -1,7 +1,7 @@
 import type { AgentMessage, AgentToolCall, AgentToolDef } from '@arareader/agent-core'
 import { httpBodyDetail } from './http-error'
 import { readSseStream } from './sse'
-import type { AiChatResponse, AiProviderConfig } from './types'
+import type { AiChatResponse, AiImageInput, AiProviderConfig } from './types'
 
 /**
  * 'google' provider: the Google AI Studio Gemini REST API, called directly
@@ -215,10 +215,15 @@ export async function chatGoogle(
   system: string,
   user: string,
   signal?: AbortSignal,
+  images?: AiImageInput[],
 ): Promise<AiChatResponse> {
   const response = await post(
     config,
-    buildGoogleBody(system, [{ role: 'user', text: user }], []),
+    buildGoogleBody(
+      system,
+      [{ role: 'user', text: user, ...(images?.length ? { images } : {}) }],
+      [],
+    ),
     false,
     signal ?? new AbortController().signal,
   )

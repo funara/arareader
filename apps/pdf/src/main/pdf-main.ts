@@ -47,6 +47,9 @@ import type {
   InsertBlankPageResult,
   InsertPdfRequest,
   InsertPdfResult,
+  OcrEmbedTextRequest,
+  OcrEmbedTextResult,
+  OcrRunLocalRequest,
   SavePdfRequest,
   SavePdfResult,
   DeleteAnnotationsRequest,
@@ -77,6 +80,8 @@ import { deleteAnnotsBytes } from './delete-annots'
 import { collectEmbeddedImages } from './extract-images'
 import { compressPdfBytes, resolveCompressOptions } from './compress-pdf'
 import { createElectronImageRecompressor } from './electron-image-recompressor'
+import { getOcrCapability, runLocalOcr } from './ocr-engine'
+import { embedOcrTextLayerBytes } from './ocr-pdf'
 import { assertPdfFileAtVersion, pdfSourceVersion, readPdfSourceAtVersion } from './source-version'
 
 const tDlg = createI18n({
@@ -87,6 +92,7 @@ const tDlg = createI18n({
     dlgSplit: '拆分 PDF 到文件夹',
     dlgCombine: '合并 PDF 文件',
     dlgCompress: '保存压缩后的 PDF',
+    dlgOcrSave: '保存可搜索 PDF',
     filterPdf: 'PDF 文档',
     filterText: '文本文件',
     dlgExportText: '导出文本',
@@ -103,6 +109,7 @@ const tDlg = createI18n({
     dlgSplit: 'Split PDF into Folder',
     dlgCombine: 'Combine PDF Files',
     dlgCompress: 'Save Compressed PDF',
+    dlgOcrSave: 'Save Searchable PDF',
     filterPdf: 'PDF Documents',
     filterText: 'Text Files',
     dlgExportText: 'Export Text',
@@ -119,6 +126,7 @@ const tDlg = createI18n({
     dlgSplit: 'PDF をフォルダに分割',
     dlgCombine: 'PDF ファイルを結合',
     dlgCompress: '圧縮した PDF を保存',
+    dlgOcrSave: '検索可能な PDF を保存',
     filterPdf: 'PDF ドキュメント',
     filterText: 'テキストファイル',
     dlgExportText: 'テキストを書き出し',
@@ -135,6 +143,7 @@ const tDlg = createI18n({
     dlgSplit: 'PDF를 폴더로 분할',
     dlgCombine: 'PDF 파일 병합',
     dlgCompress: '압축된 PDF 저장',
+    dlgOcrSave: '검색 가능한 PDF 저장',
     filterPdf: 'PDF 문서',
     filterText: '텍스트 파일',
     dlgExportText: '텍스트 내보내기',
@@ -151,6 +160,7 @@ const tDlg = createI18n({
     dlgSplit: 'Diviser le PDF dans un dossier',
     dlgCombine: 'Combiner des fichiers PDF',
     dlgCompress: 'Enregistrer le PDF compressé',
+    dlgOcrSave: 'Enregistrer le PDF interrogeable',
     filterPdf: 'Documents PDF',
     filterText: 'Fichiers texte',
     dlgExportText: 'Exporter le texte',
@@ -167,6 +177,7 @@ const tDlg = createI18n({
     dlgSplit: 'PDF in Ordner aufteilen',
     dlgCombine: 'PDF-Dateien zusammenführen',
     dlgCompress: 'Komprimiertes PDF speichern',
+    dlgOcrSave: 'Durchsuchbares PDF speichern',
     filterPdf: 'PDF-Dokumente',
     filterText: 'Textdateien',
     dlgExportText: 'Text exportieren',
@@ -183,6 +194,7 @@ const tDlg = createI18n({
     dlgSplit: 'Dividir PDF en carpeta',
     dlgCombine: 'Combinar archivos PDF',
     dlgCompress: 'Guardar PDF comprimido',
+    dlgOcrSave: 'Guardar PDF buscable',
     filterPdf: 'Documentos PDF',
     filterText: 'Archivos de texto',
     dlgExportText: 'Exportar texto',
@@ -199,6 +211,7 @@ const tDlg = createI18n({
     dlgSplit: 'แยก PDF ไปยังโฟลเดอร์',
     dlgCombine: 'รวมไฟล์ PDF',
     dlgCompress: 'บันทึก PDF ที่บีบอัด',
+    dlgOcrSave: 'บันทึก PDF ที่ค้นหาได้',
     filterPdf: 'เอกสาร PDF',
     filterText: 'ไฟล์ข้อความ',
     dlgExportText: 'ส่งออกข้อความ',
@@ -215,6 +228,7 @@ const tDlg = createI18n({
     dlgSplit: 'Pisah PDF ke Folder',
     dlgCombine: 'Gabung Berkas PDF',
     dlgCompress: 'Simpan PDF Terkompresi',
+    dlgOcrSave: 'Simpan PDF Searchable',
     filterPdf: 'Dokumen PDF',
     filterText: 'File Teks',
     dlgExportText: 'Ekspor Teks',
@@ -231,6 +245,7 @@ const tDlg = createI18n({
     dlgSplit: 'Разделить PDF в папку',
     dlgCombine: 'Объединить файлы PDF',
     dlgCompress: 'Сохранить сжатый PDF',
+    dlgOcrSave: 'Сохранить PDF с текстом',
     filterPdf: 'Документы PDF',
     filterText: 'Текстовые файлы',
     dlgExportText: 'Экспорт текста',
@@ -247,6 +262,7 @@ const tDlg = createI18n({
     dlgSplit: 'تقسيم PDF إلى مجلد',
     dlgCombine: 'دمج ملفات PDF',
     dlgCompress: 'حفظ PDF المضغوط',
+    dlgOcrSave: 'حفظ PDF قابل للبحث',
     filterPdf: 'مستندات PDF',
     filterText: 'ملفات نصية',
     dlgExportText: 'تصدير النص',
@@ -263,6 +279,7 @@ const tDlg = createI18n({
     dlgSplit: 'Dividir PDF em pasta',
     dlgCombine: 'Combinar arquivos PDF',
     dlgCompress: 'Salvar PDF compactado',
+    dlgOcrSave: 'Salvar PDF pesquisável',
     filterPdf: 'Documentos PDF',
     filterText: 'Arquivos de texto',
     dlgExportText: 'Exportar texto',
@@ -279,6 +296,7 @@ const tDlg = createI18n({
     dlgSplit: 'Dividi PDF in cartella',
     dlgCombine: 'Combina file PDF',
     dlgCompress: 'Salva PDF compresso',
+    dlgOcrSave: 'Salva PDF ricercabile',
     filterPdf: 'Documenti PDF',
     filterText: 'File di testo',
     dlgExportText: 'Esporta testo',
@@ -295,6 +313,7 @@ const tDlg = createI18n({
     dlgSplit: 'Podziel PDF do folderu',
     dlgCombine: 'Połącz pliki PDF',
     dlgCompress: 'Zapisz skompresowany PDF',
+    dlgOcrSave: 'Zapisz przeszukiwalny PDF',
     filterPdf: 'Dokumenty PDF',
     filterText: 'Pliki tekstowe',
     dlgExportText: 'Eksportuj tekst',
@@ -311,6 +330,7 @@ const tDlg = createI18n({
     dlgSplit: 'PDF splitsen naar map',
     dlgCombine: 'PDF-bestanden samenvoegen',
     dlgCompress: 'Gecomprimeerde PDF opslaan',
+    dlgOcrSave: 'Doorzoekbare PDF opslaan',
     filterPdf: 'PDF-documenten',
     filterText: 'Tekstbestanden',
     dlgExportText: 'Tekst exporteren',
@@ -327,6 +347,7 @@ const tDlg = createI18n({
     dlgSplit: 'Pisah PDF ke folder',
     dlgCombine: 'Gabung fail PDF',
     dlgCompress: 'Simpan PDF Dimampatkan',
+    dlgOcrSave: 'Simpan PDF Boleh Dicari',
     filterPdf: 'Dokumen PDF',
     filterText: 'Fail teks',
     dlgExportText: 'Eksport teks',
@@ -343,6 +364,7 @@ const tDlg = createI18n({
     dlgSplit: 'פיצול PDF לתיקייה',
     dlgCombine: 'מיזוג קובצי PDF',
     dlgCompress: 'שמירת PDF דחוס',
+    dlgOcrSave: 'שמירת PDF ניתן לחיפוש',
     filterPdf: 'מסמכי PDF',
     filterText: 'קובצי טקסט',
     dlgExportText: 'ייצוא טקסט',
@@ -359,6 +381,7 @@ const tDlg = createI18n({
     dlgSplit: 'PDF को फ़ोल्डर में विभाजित करें',
     dlgCombine: 'PDF फ़ाइलें संयोजित करें',
     dlgCompress: 'संपीड़ित PDF सहेजें',
+    dlgOcrSave: 'खोजने योग्य PDF सहेजें',
     filterPdf: 'PDF दस्तावेज़',
     filterText: 'टेक्स्ट फ़ाइलें',
     dlgExportText: 'टेक्स्ट निर्यात करें',
@@ -375,6 +398,7 @@ const tDlg = createI18n({
     dlgSplit: '拆分 PDF 到資料夾',
     dlgCombine: '合併 PDF 檔案',
     dlgCompress: '儲存壓縮後的 PDF',
+    dlgOcrSave: '儲存可搜尋 PDF',
     filterPdf: 'PDF 文件',
     filterText: '文字檔',
     dlgExportText: '匯出文字',
@@ -393,6 +417,7 @@ type DlgKey =
   | 'dlgSplit'
   | 'dlgCombine'
   | 'dlgCompress'
+  | 'dlgOcrSave'
   | 'filterPdf'
   | 'filterText'
   | 'closeUnsavedMsg'
@@ -1162,6 +1187,61 @@ function registerPdfIpc(): void {
         await atomicWriteFile(path, bytes)
         if (cached?.previewId === previewId) compressPreviewsByWc.delete(e.sender.id)
         return { ok: true, savedPath: path, stats, replaced: true }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  )
+
+  ipcMain.handle(PDF_CHANNELS.ocrStatus, () => getOcrCapability())
+
+  ipcMain.handle(PDF_CHANNELS.ocrRunLocal, (_e, request: OcrRunLocalRequest) =>
+    runLocalOcr(request),
+  )
+
+  ipcMain.handle(
+    PDF_CHANNELS.ocrEmbedText,
+    async (e, request: OcrEmbedTextRequest): Promise<OcrEmbedTextResult> => {
+      const { path, sourceVersion, pageIndex, lines, mode } = request ?? {}
+      if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
+        return { ok: false, error: 'pdf: path not granted to this view' }
+      }
+      if (!Number.isInteger(pageIndex) || pageIndex < 0 || !Array.isArray(lines)) {
+        return { ok: false, error: 'pdf: invalid OCR text layer request' }
+      }
+      if (mode !== 'save-as' && mode !== 'replace') {
+        return { ok: false, error: 'pdf: invalid OCR save mode' }
+      }
+      const win =
+        BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
+      try {
+        if (mode === 'replace' && typeof sourceVersion !== 'string') {
+          return { ok: false, error: PDF_SOURCE_VERSION_REQUIRED_ERROR }
+        }
+        const sourceBytes =
+          mode === 'replace'
+            ? await readPdfSourceAtVersion(path, sourceVersion!)
+            : await readFile(path)
+        const result = await embedOcrTextLayerBytes(new Uint8Array(sourceBytes), pageIndex, lines)
+        if (mode === 'save-as') {
+          const defaultName = `${basename(path, extname(path))}-ocr.pdf`
+          const saved = await showSaveDialogWithMemory(dialog, win, {
+            title: tm('dlgOcrSave'),
+            defaultPath: join(dirname(path), defaultName),
+            filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
+          })
+          if (saved.canceled || !saved.filePath) return { ok: true, canceled: true }
+          await atomicWriteFile(saved.filePath, result.bytes)
+          return {
+            ok: true,
+            savedPath: saved.filePath,
+            replaced: false,
+            wordCount: result.wordCount,
+          }
+        }
+        await assertPdfFileAtVersion(path, sourceVersion!)
+        await atomicWriteFile(path, result.bytes)
+        return { ok: true, savedPath: path, replaced: true, wordCount: result.wordCount }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }

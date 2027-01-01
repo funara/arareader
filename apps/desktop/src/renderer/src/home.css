@@ -2381,6 +2381,28 @@ textarea {
   font-weight: 700;
 }
 
+.ai-model-dropdown-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ai-model-vision-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--badge-bg);
+}
+
+.ai-model-dropdown-default {
+  font-family: var(--font-sans);
+  color: var(--text-secondary);
+}
+
 .ai-provider-presets {
   display: flex;
   flex-wrap: wrap;

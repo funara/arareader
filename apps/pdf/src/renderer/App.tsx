@@ -45,6 +45,8 @@ import { SignatureDialog } from './SignatureDialog'
 import type { SignatureData } from './SignatureDialog'
 import { StampDialog } from './StampDialog'
 import { CompressDialog } from './CompressDialog'
+import { OcrDialog } from './OcrDialog'
+import type { OcrSessionState } from './OcrDialog'
 import { DraggableModal } from './DraggableModal'
 import { buildStamps, renderTextBox } from './stamps'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
@@ -330,7 +332,7 @@ function pinnedStroke(size: number): number {
   return (painted * 24) / size
 }
 
-function Icon({ size = 28, children }: { size?: number; children: ReactNode }): ReactElement {
+function Icon({ size = 20, children }: { size?: number; children: ReactNode }): ReactElement {
   return (
     <svg
       width={size}
@@ -568,6 +570,17 @@ const IconCompress = () => (
     <path d="M19.5 14.5h-5v5" />
     <path d="M14.5 14.5 20 20" />
     <rect x="7" y="7" width="10" height="10" rx="2" strokeOpacity="0.45" />
+  </Icon>
+)
+
+const IconOcr = () => (
+  <Icon>
+    <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8" />
+    <path d="M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8" />
+    <path d="M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16" />
+    <path d="M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
+    <path d="M8.5 15.5 12 8.5l3.5 7" />
+    <path d="M9.8 13h4.4" />
   </Icon>
 )
 const IconImgStack = () => (
@@ -1311,6 +1324,10 @@ export default function App() {
   const [splitInvalid, setSplitInvalid] = useState(false)
   const [sanitizeDlg, setSanitizeDlg] = useState(false)
   const [compressDlg, setCompressDlg] = useState(false)
+  const [ocrDlg, setOcrDlg] = useState(false)
+  const [ocrSession, setOcrSession] = useState<{ path: string; state: OcrSessionState } | null>(
+    null,
+  )
   const [sanitizeCfg, setSanitizeCfg] = useState<SanitizeRequest>({
     metadata: true,
     javascript: true,
@@ -1443,6 +1460,12 @@ export default function App() {
     flushThen(async () => {
       if (!doc) return
       setCompressDlg(true)
+    })
+
+  const openOcrDlg = () =>
+    flushThen(async () => {
+      if (!doc || curOrigIdx < 0) return
+      setOcrDlg(true)
     })
 
   const doSanitize = () =>
@@ -1612,6 +1635,7 @@ export default function App() {
       setSelected(null)
       setPendingImage(null)
       setAutoSelectImage(null)
+      setOcrSession((prev) => (prev?.path === path ? prev : null))
       setDeleteToast(false)
       setUndoStack([])
       setRedoStack([])
@@ -4080,6 +4104,12 @@ export default function App() {
       run: () => void openCompressDlg(),
     },
     {
+      id: 'ocr',
+      label: t('ocrTitle'),
+      disabled: exporting || !doc || curOrigIdx < 0,
+      run: () => void openOcrDlg(),
+    },
+    {
       id: 'sanitize',
       label: t('sanitizeTitle'),
       disabled: exporting || readOnly,
@@ -4218,7 +4248,7 @@ export default function App() {
             className={`ribbon-tab${ribbonTab === 'edit' ? ' active' : ''}`}
             onClick={() => setRibbonTab('edit')}
           >
-            Edit
+            {t('tabEdit')}
           </button>
           <button
             className={`ribbon-tab${ribbonTab === 'comment' ? ' active' : ''}`}
@@ -4473,6 +4503,17 @@ export default function App() {
                     </span>
                     {t('sign')}
                   </button>
+                  <button
+                    className="rb-big"
+                    disabled={exporting || !doc || curOrigIdx < 0}
+                    title={t('ocrTitle')}
+                    onClick={() => void openOcrDlg()}
+                  >
+                    <span className="rb-big-icon">
+                      <IconOcr />
+                    </span>
+                    {t('ocrTitle')}
+                  </button>
                 </div>
               </div>
               <div className="ribbon-sep" />
@@ -4523,6 +4564,17 @@ export default function App() {
               {/* Group 5: Document & Output */}
               <div className="ribbon-group" role="group" aria-label={t('ribbonFileActions')}>
                 <div className="ribbon-group-items">
+                  <button
+                    className="rb-big"
+                    disabled={exporting || !doc}
+                    onClick={() => void openCompressDlg()}
+                    title={t('compressTitle')}
+                  >
+                    <span className="rb-big-icon">
+                      <IconCompress />
+                    </span>
+                    {t('compressTitle')}
+                  </button>
                   <button
                     className="rb-big"
                     title={`${t('print')} (${kbdHint('P')})`}
@@ -4608,6 +4660,17 @@ export default function App() {
                     </span>
                     {t('addImage')}
                   </button>
+                  <button
+                    className="rb-big"
+                    disabled={exporting || !doc || curOrigIdx < 0}
+                    onClick={() => void openOcrDlg()}
+                    title={t('ocrTitle')}
+                  >
+                    <span className="rb-big-icon">
+                      <IconOcr />
+                    </span>
+                    {t('ocrTitle')}
+                  </button>
                 </div>
               </div>
               <div className="ribbon-sep" />
@@ -4666,8 +4729,8 @@ export default function App() {
                 </div>
               </div>
               <div className="ribbon-sep" />
-              {/* Group 4: Protect & Inspect */}
-              <div className="ribbon-group" role="group" aria-label={t('ribbonPrivacyAccess')}>
+              {/* Group 4: Optimize */}
+              <div className="ribbon-group" role="group" aria-label={t('ribbonOptimize')}>
                 <div className="ribbon-group-items">
                   <button
                     className="rb-big"
@@ -4680,6 +4743,23 @@ export default function App() {
                     </span>
                     {t('compressTitle')}
                   </button>
+                  <button
+                    className="rb-big"
+                    disabled={exporting}
+                    onClick={() => void doExportEmbeddedImages()}
+                    title={t('exportEmbeddedImages')}
+                  >
+                    <span className="rb-big-icon">
+                      <IconImgStack />
+                    </span>
+                    {t('exportEmbeddedImages')}
+                  </button>
+                </div>
+              </div>
+              <div className="ribbon-sep" />
+              {/* Group 5: Privacy & Accessibility */}
+              <div className="ribbon-group" role="group" aria-label={t('ribbonPrivacyAccess')}>
+                <div className="ribbon-group-items">
                   <button
                     className="rb-big"
                     disabled={exporting || readOnly}
@@ -4706,22 +4786,6 @@ export default function App() {
                       <IconA11y />
                     </span>
                     {t('a11yTitle')}
-                  </button>
-                </div>
-              </div>
-              <div className="ribbon-sep" />
-              <div className="ribbon-group" role="group" aria-label={t('ribbonExport')}>
-                <div className="ribbon-group-items">
-                  <button
-                    className="rb-big"
-                    disabled={exporting}
-                    onClick={() => void doExportEmbeddedImages()}
-                    title={t('exportEmbeddedImages')}
-                  >
-                    <span className="rb-big-icon">
-                      <IconImgStack />
-                    </span>
-                    {t('exportEmbeddedImages')}
                   </button>
                 </div>
               </div>
@@ -5105,8 +5169,8 @@ export default function App() {
                 </div>
               </div>
               <div className="ribbon-sep" />
-              {/* Group 6: Document Security */}
-              <div className="ribbon-group" role="group" aria-label={t('ribbonPrivacy')}>
+              {/* Group 6: Optimize & Privacy */}
+              <div className="ribbon-group" role="group" aria-label={t('ribbonOptimizePrivacy')}>
                 <div className="ribbon-group-items">
                   <button
                     className="rb-big"
@@ -5474,6 +5538,17 @@ export default function App() {
                       <IconEditPdf />
                     </span>
                     Proofread Page
+                  </button>
+                  <button
+                    className="rb-big"
+                    disabled={exporting || !doc || curOrigIdx < 0}
+                    title={t('ocrTitle')}
+                    onClick={() => void openOcrDlg()}
+                  >
+                    <span className="rb-big-icon">
+                      <IconOcr />
+                    </span>
+                    {t('ocrTitle')}
                   </button>
                 </div>
               </div>
@@ -6334,6 +6409,34 @@ export default function App() {
                   </button>
                 </div>
               </DraggableModal>
+            )}
+            {ocrDlg && doc && pageCount > 0 && (
+              <OcrDialog
+                doc={doc}
+                pageCount={pageCount}
+                currentPageNumber={currentPage}
+                resolvePage={(pageNo) => {
+                  const origIdx = visList[pageNo - 1]
+                  if (origIdx === undefined || origIdx < 0) return null
+                  return {
+                    origIdx,
+                    rotation: (baseRots[origIdx] ?? 0) + rotDelta(origIdx),
+                  }
+                }}
+                filePath={filePath}
+                sourceVersion={sourceVersionForCurrentPath()}
+                readOnly={readOnly}
+                initialState={ocrSession?.path === filePath ? ocrSession.state : null}
+                onStateChange={(state) => setOcrSession({ path: filePath, state })}
+                t={t}
+                onClose={() => setOcrDlg(false)}
+                onEmbedded={({ replaced }) => {
+                  if (replaced) {
+                    setOcrDlg(false)
+                    void refreshAfterDirectWrite()
+                  }
+                }}
+              />
             )}
             {compressDlg && doc && (
               <CompressDialog

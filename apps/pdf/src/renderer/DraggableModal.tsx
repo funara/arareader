@@ -7,6 +7,8 @@ export interface DraggableModalProps {
   className?: string
   style?: CSSProperties
   onMaskClick?: () => void
+  /** Whether clicking the dimmed backdrop closes the modal (default: true). Escape always calls onMaskClick. */
+  closeOnMaskClick?: boolean
   role?: string
   ariaLabel?: string
   /** Handle selector inside modal that initiates dragging. Defaults to '.pdf-modal-title, .pdf-modal-header' */
@@ -62,6 +64,7 @@ export function DraggableModal({
   className = '',
   style,
   onMaskClick,
+  closeOnMaskClick = true,
   role = 'dialog',
   ariaLabel,
   handleSelector = '.pdf-modal-title, .pdf-modal-header',
@@ -244,7 +247,7 @@ export function DraggableModal({
       aria-label={ariaLabel || 'Dialog'}
       aria-modal={role === 'dialog' || role === 'alertdialog' ? true : undefined}
       onClick={(e) => {
-        if (e.target === e.currentTarget && onMaskClick) {
+        if (closeOnMaskClick && e.target === e.currentTarget && onMaskClick) {
           onMaskClick()
         }
       }}

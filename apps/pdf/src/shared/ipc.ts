@@ -59,6 +59,9 @@ export const PDF_CHANNELS = {
   compressPreview: 'pdf:compress-preview',
   compressSave: 'pdf:compress-save',
   compressDiscardPreview: 'pdf:compress-discard-preview',
+  ocrStatus: 'pdf:ocr-status',
+  ocrRunLocal: 'pdf:ocr-run-local',
+  ocrEmbedText: 'pdf:ocr-embed-text',
   deleteAnnotations: 'pdf:delete-annotations',
   dirtyChanged: 'pdf:dirty-changed',
   readModeChanged: 'pdf:read-mode-changed',
@@ -206,6 +209,54 @@ export type CompressSaveResult =
 export interface CompressDiscardPreviewRequest {
   previewId: string
 }
+
+/** Normalized 0..1 bounding box (origin at top-left of the displayed page) */
+export interface OcrWordBox {
+  text: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface OcrLineResult {
+  text: string
+  words: OcrWordBox[]
+}
+
+export type OcrEngineKind = 'windows-ocr' | 'macos-vision' | 'linux-tesseract' | 'none'
+
+export interface OcrCapability {
+  available: boolean
+  engine: OcrEngineKind
+  detail: string
+  languages: string[]
+}
+
+export interface OcrRunLocalRequest {
+  /** Base64 PNG without data: prefix */
+  image: string
+  imageWidth: number
+  imageHeight: number
+  language?: string
+}
+
+export type OcrRunLocalResult =
+  | { ok: true; text: string; lines: OcrLineResult[]; engine: OcrEngineKind }
+  | { ok: false; error: string }
+
+export interface OcrEmbedTextRequest {
+  path: string
+  sourceVersion?: string
+  pageIndex: number
+  lines: OcrLineResult[]
+  mode: 'save-as' | 'replace'
+}
+
+export type OcrEmbedTextResult =
+  | { ok: true; savedPath: string; replaced: boolean; wordCount: number }
+  | { ok: true; canceled: true }
+  | { ok: false; error: string }
 
 /** Identity of one annotation as the renderer saw it; pdf.js ids are synthesized and unstable,
  * so the file-side match keys on the decoded fields instead. Shared here because both sides
@@ -681,6 +732,9 @@ export interface PdfApi {
   compressPreview(request: CompressPreviewRequest): Promise<CompressPreviewResult>
   compressSave(request: CompressSaveRequest): Promise<CompressSaveResult>
   compressDiscardPreview(request: CompressDiscardPreviewRequest): Promise<void>
+  ocrStatus(): Promise<OcrCapability>
+  ocrRunLocal(request: OcrRunLocalRequest): Promise<OcrRunLocalResult>
+  ocrEmbedText(request: OcrEmbedTextRequest): Promise<OcrEmbedTextResult>
   deleteAnnotations(request: DeleteAnnotationsRequest): Promise<DeleteAnnotationsResult>
   /** Mirror unsaved-changes state to the main process; drives the save prompt before closing a tab/window */
   setDirty(dirty: boolean): void
@@ -711,7 +765,12 @@ export interface PdfApi {
   aiStream(request: AiStreamRequest): Promise<void>
   aiStreamCancel(requestId: string): Promise<void>
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
-  aiChat?: (request: { system: string; user: string }) => Promise<AiChatResponse>
+  aiChat?: (request: {
+    system: string
+    user: string
+    images?: Array<{ base64: string; mime: string }>
+    useOcrModel?: boolean
+  }) => Promise<AiChatResponse>
   /** chat attachments: file picker (multi-select); null when the user cancels */
   pickAttachments(purpose?: 'reselect'): Promise<AttachmentAddResult | null>
   /** Revalidate paths already granted to this view; never grants a new path. */

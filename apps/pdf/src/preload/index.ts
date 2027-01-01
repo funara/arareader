@@ -38,6 +38,9 @@ const api: PdfApi = {
   compressSave: (request) => ipcRenderer.invoke(PDF_CHANNELS.compressSave, request),
   compressDiscardPreview: (request) =>
     ipcRenderer.invoke(PDF_CHANNELS.compressDiscardPreview, request),
+  ocrStatus: () => ipcRenderer.invoke(PDF_CHANNELS.ocrStatus),
+  ocrRunLocal: (request) => ipcRenderer.invoke(PDF_CHANNELS.ocrRunLocal, request),
+  ocrEmbedText: (request) => ipcRenderer.invoke(PDF_CHANNELS.ocrEmbedText, request),
   deleteAnnotations: (request) => ipcRenderer.invoke(PDF_CHANNELS.deleteAnnotations, request),
   a11yCheck: (request) => ipcRenderer.invoke(PDF_CHANNELS.a11yCheck, request),
   a11yFix: (request) => ipcRenderer.invoke(PDF_CHANNELS.a11yFix, request),

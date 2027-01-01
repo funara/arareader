@@ -168,6 +168,7 @@ describe('custom provider settings', () => {
     expect(resolved.providers.google.model).toBe('gemini-3.8-flash')
     expect(resolved.providers.custom).toEqual({
       model: 'mi',
+      ocrModel: '',
       baseUrl: 'https://api.example.com/v1',
       apiKey: 'k',
     })
@@ -185,7 +186,12 @@ describe('custom provider settings', () => {
       defaultAiSettings(),
     )
     expect(resolved.provider).toBe('google')
-    expect(resolved.providers.custom).toEqual({ model: 'm', baseUrl: '', apiKey: 'k' })
+    expect(resolved.providers.custom).toEqual({
+      model: 'm',
+      ocrModel: '',
+      baseUrl: '',
+      apiKey: 'k',
+    })
   })
 
   it('never leaks the stored key through a renderer-facing read', () => {

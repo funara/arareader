@@ -153,4 +153,16 @@ describe('Gemini request endpoint', () => {
   it('keeps a hostile model id from escaping the models path', () => {
     expect(() => endpointFor('../../evil', false)).toThrow(/Invalid Gemini/)
   })
+
+  it('includes inlineData image parts in buildGoogleBody when images are attached', () => {
+    const body = buildGoogleBody(
+      'OCR system',
+      [{ role: 'user', text: 'Read page', images: [{ base64: 'YWJj', mime: 'image/jpeg' }] }],
+      [],
+    )
+    expect(body.contents[0]?.parts).toEqual([
+      { text: 'Read page' },
+      { inlineData: { mimeType: 'image/jpeg', data: 'YWJj' } },
+    ])
+  })
 })

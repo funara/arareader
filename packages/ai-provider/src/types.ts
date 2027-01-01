@@ -8,6 +8,8 @@ export type AiProviderId = 'google' | 'custom'
 
 export interface AiProviderConfig {
   model: string
+  /** Optional model override used for Vision / OCR requests (empty = same as `model`) */
+  ocrModel?: string
   /** OpenAI-compatible API root, e.g. https://api.openai.com/v1 — 'custom' provider only */
   baseUrl?: string
   /** stored plaintext by design; never returned to the renderer (redacted reads) */
@@ -39,10 +41,18 @@ export interface AiSettings {
   providers: { google: AiProviderConfig; custom: AiProviderConfig }
 }
 
+export interface AiImageInput {
+  /** Raw base64 bytes (no data: URL prefix) */
+  base64: string
+  mime: string
+}
+
 export interface AiChatRequest {
   settings: AiSettings
   system: string
   user: string
+  images?: AiImageInput[]
+  useOcrModel?: boolean
 }
 
 export interface AiChatResponse {

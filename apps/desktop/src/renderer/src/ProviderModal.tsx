@@ -6,6 +6,7 @@ import {
   DEFAULT_CUSTOM_MODEL,
   DEFAULT_GOOGLE_MODEL,
   GOOGLE_MODELS,
+  isLikelyVisionModel,
 } from '@arareader/ai-provider'
 import type { ReaderPreferences, SavedSignature, UiTheme, UserProfile } from '../../shared/home-api'
 
@@ -294,15 +295,18 @@ export function ProviderModal({
   // AI Provider state
   const [choice, setChoice] = useState<AiProviderId>('google')
   const [googleModel, setGoogleModel] = useState<string>(DEFAULT_GOOGLE_MODEL)
+  const [googleOcrModel, setGoogleOcrModel] = useState('')
   const [googleKey, setGoogleKey] = useState('')
   const [hasSavedGoogleKey, setHasSavedGoogleKey] = useState(false)
   const [endpoint, setEndpoint] = useState('')
   const [model, setModel] = useState('')
+  const [customOcrModel, setCustomOcrModel] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [hasSavedKey, setHasSavedKey] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const [models, setModels] = useState<string[]>([])
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
+  const [ocrModelMenuOpen, setOcrModelMenuOpen] = useState(false)
   const [fetching, setFetching] = useState(false)
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -311,6 +315,7 @@ export function ProviderModal({
   const currentRef = useRef<AiSettings | null>(null)
   const apiKeyInputRef = useRef<HTMLInputElement>(null)
   const modelComboRef = useRef<HTMLDivElement>(null)
+  const ocrModelComboRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
 
@@ -349,11 +354,13 @@ export function ProviderModal({
           currentRef.current = aiSettings
           setChoice(aiSettings.provider === 'custom' ? 'custom' : 'google')
           setGoogleModel(aiSettings.providers.google.model || DEFAULT_GOOGLE_MODEL)
+          setGoogleOcrModel(aiSettings.providers.google.ocrModel ?? '')
           setHasSavedGoogleKey(Boolean(aiSettings.providers.google.hasApiKey))
           const storedBase = aiSettings.providers.custom.baseUrl ?? ''
           const storedHasKey = Boolean(aiSettings.providers.custom.hasApiKey)
           setEndpoint(storedBase)
           setModel(aiSettings.providers.custom.model ?? '')
+          setCustomOcrModel(aiSettings.providers.custom.ocrModel ?? '')
           setHasSavedKey(storedHasKey)
           // Silently populate the model dropdown if a custom endpoint is already configured
           const cleanBase = normalizeBaseUrl(storedBase)
@@ -389,6 +396,10 @@ export function ProviderModal({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (ocrModelMenuOpen) {
+          setOcrModelMenuOpen(false)
+          return
+        }
         if (modelMenuOpen) {
           setModelMenuOpen(false)
           return
@@ -404,6 +415,13 @@ export function ProviderModal({
       ) {
         setModelMenuOpen(false)
       }
+      if (
+        ocrModelMenuOpen &&
+        ocrModelComboRef.current &&
+        !ocrModelComboRef.current.contains(event.target as Node)
+      ) {
+        setOcrModelMenuOpen(false)
+      }
     }
     document.addEventListener('keydown', onKeyDown)
     document.addEventListener('mousedown', onPointerDown)
@@ -411,7 +429,7 @@ export function ProviderModal({
       document.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('mousedown', onPointerDown)
     }
-  }, [onClose, modelMenuOpen])
+  }, [onClose, modelMenuOpen, ocrModelMenuOpen])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -462,6 +480,19 @@ export function ProviderModal({
     const stored = googleModel.trim()
     return stored && !known.includes(stored) ? [stored, ...known] : known
   }, [googleModel])
+
+  const ocrModelOptions = useMemo(() => {
+    const vision: string[] = []
+    const other: string[] = []
+    for (const item of models) {
+      if (isLikelyVisionModel('custom', item)) vision.push(item)
+      else other.push(item)
+    }
+    const sorted = [...vision, ...other]
+    const q = customOcrModel.trim().toLowerCase()
+    if (!q || sorted.some((item) => item.toLowerCase() === q)) return sorted
+    return sorted.filter((item) => item.toLowerCase().includes(q))
+  }, [models, customOcrModel])
 
   const fetchModels = useCallback(async () => {
     const baseUrl = normalizeBaseUrl(endpoint)
@@ -714,11 +745,15 @@ export function ProviderModal({
         providers: {
           google:
             choice === 'google'
-              ? { model: googleModel.trim() || DEFAULT_GOOGLE_MODEL, apiKey: googleKey }
+              ? {
+                  model: googleModel.trim() || DEFAULT_GOOGLE_MODEL,
+                  ocrModel: googleOcrModel.trim(),
+                  apiKey: googleKey,
+                }
               : stored.providers.google,
           custom:
             choice === 'custom' && canSaveCustom
-              ? { model: model.trim(), baseUrl, apiKey }
+              ? { model: model.trim(), ocrModel: customOcrModel.trim(), baseUrl, apiKey }
               : stored.providers.custom,
         },
       }
@@ -747,7 +782,9 @@ export function ProviderModal({
     endpoint,
     googleKey,
     googleModel,
+    googleOcrModel,
     model,
+    customOcrModel,
     onClose,
     onSaved,
     prefs,
@@ -1000,6 +1037,29 @@ export function ProviderModal({
                       </div>
                       <p className="ai-provider-hint">{googleKeyHint}</p>
                     </div>
+
+                    <div className="ai-provider-field">
+                      <label htmlFor="ai-provider-google-ocr-model" className="ai-provider-label">
+                        OCR Vision model
+                        <span className="ai-provider-optional">optional</span>
+                      </label>
+                      <select
+                        id="ai-provider-google-ocr-model"
+                        value={googleOcrModel}
+                        disabled={!loaded}
+                        onChange={(event) => setGoogleOcrModel(event.target.value)}
+                      >
+                        <option value="">Same as active model ({googleModel})</option>
+                        {googleModels.map((value) => (
+                          <option key={value} value={value}>
+                            {value}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="ai-provider-hint">
+                        All Gemini models support Vision / OCR. Pick Flash Lite to save tokens.
+                      </p>
+                    </div>
                   </div>
                 ) : (
                   <div className="ai-provider-fields">
@@ -1098,6 +1158,7 @@ export function ProviderModal({
                           spellCheck={false}
                           placeholder={DEFAULT_CUSTOM_MODEL}
                           onFocus={() => {
+                            setOcrModelMenuOpen(false)
                             if (models.length > 0) setModelMenuOpen(true)
                           }}
                           onChange={(event) => setModel(event.target.value)}
@@ -1113,6 +1174,7 @@ export function ProviderModal({
                           }
                           disabled={!loaded || fetching}
                           onClick={() => {
+                            setOcrModelMenuOpen(false)
                             if (models.length > 0) {
                               setModelMenuOpen((prev) => !prev)
                             } else {
@@ -1170,6 +1232,127 @@ export function ProviderModal({
                         {models.length > 0
                           ? 'Click the dropdown to pick a fetched model, or type any model ID.'
                           : 'Click Fetch models to load available models, or type a model ID.'}
+                      </p>
+                    </div>
+
+                    <div className="ai-provider-field">
+                      <label htmlFor="ai-provider-custom-ocr-model" className="ai-provider-label">
+                        OCR Vision model
+                        <span className="ai-provider-optional">optional</span>
+                      </label>
+                      <div className="ai-model-combobox" ref={ocrModelComboRef}>
+                        <input
+                          id="ai-provider-custom-ocr-model"
+                          value={customOcrModel}
+                          disabled={!loaded}
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="Same as active model (e.g. qwen2.5vl, gpt-4o-mini)"
+                          onFocus={() => {
+                            setModelMenuOpen(false)
+                            if (models.length > 0) setOcrModelMenuOpen(true)
+                          }}
+                          onChange={(event) => {
+                            setCustomOcrModel(event.target.value)
+                            if (models.length > 0) setOcrModelMenuOpen(true)
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className={`ai-model-dropdown-btn${ocrModelMenuOpen ? ' open' : ''}`}
+                          aria-label="Toggle OCR vision model list"
+                          title={
+                            models.length > 0
+                              ? `Choose from ${models.length} fetched models`
+                              : 'Fetch and show models'
+                          }
+                          disabled={!loaded || fetching}
+                          onClick={() => {
+                            setModelMenuOpen(false)
+                            if (models.length > 0) {
+                              setOcrModelMenuOpen((prev) => !prev)
+                            } else {
+                              void fetchModels()
+                            }
+                          }}
+                        >
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <polyline points="6 9 12 15 18 9" />
+                          </svg>
+                        </button>
+
+                        {ocrModelMenuOpen && models.length > 0 && (
+                          <ul
+                            className="ai-model-dropdown-menu"
+                            role="listbox"
+                            aria-label="Available OCR vision models"
+                          >
+                            <li role="option" aria-selected={customOcrModel.trim() === ''}>
+                              <button
+                                type="button"
+                                className={`ai-model-dropdown-option${customOcrModel.trim() === '' ? ' selected' : ''}`}
+                                onClick={() => {
+                                  setCustomOcrModel('')
+                                  setOcrModelMenuOpen(false)
+                                }}
+                              >
+                                <span className="ai-model-dropdown-id ai-model-dropdown-default">
+                                  Same as active model
+                                </span>
+                                {customOcrModel.trim() === '' && (
+                                  <span className="ai-model-dropdown-check" aria-hidden="true">
+                                    ✓
+                                  </span>
+                                )}
+                              </button>
+                            </li>
+                            {ocrModelOptions.map((item) => {
+                              const selected = item === customOcrModel.trim()
+                              const vision = isLikelyVisionModel('custom', item)
+                              return (
+                                <li key={item} role="option" aria-selected={selected}>
+                                  <button
+                                    type="button"
+                                    className={`ai-model-dropdown-option${selected ? ' selected' : ''}`}
+                                    onClick={() => {
+                                      setCustomOcrModel(item)
+                                      setOcrModelMenuOpen(false)
+                                    }}
+                                  >
+                                    <span className="ai-model-dropdown-id">{item}</span>
+                                    <span className="ai-model-dropdown-meta">
+                                      {vision && (
+                                        <span className="ai-model-vision-tag">Vision</span>
+                                      )}
+                                      {selected && (
+                                        <span
+                                          className="ai-model-dropdown-check"
+                                          aria-hidden="true"
+                                        >
+                                          ✓
+                                        </span>
+                                      )}
+                                    </span>
+                                  </button>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                      <p className="ai-provider-hint">
+                        Leave blank to use your active model, or choose a vision-capable model for
+                        AI OCR.
                       </p>
                     </div>
                   </div>

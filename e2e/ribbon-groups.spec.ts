@@ -31,8 +31,8 @@ test('every ribbon tab labels its tool groups without clipping or changing the c
         'Text & images',
         'Sign & stamp',
         'Document structure',
+        'Optimize',
         'Privacy & accessibility',
-        'Export',
       ],
       Comment: ['Markup', 'Notes & text', 'Draw', 'Color', 'Insert', 'Review'],
       Organize: [
@@ -41,7 +41,7 @@ test('every ribbon tab labels its tool groups without clipping or changing the c
         'Page insertion',
         'Split & merge',
         'Export',
-        'Privacy',
+        'Optimize & privacy',
       ],
       View: ['Modes', 'Page layout', 'Page fit', 'Zoom', 'Navigation', 'Window', 'File actions'],
     }
@@ -123,6 +123,10 @@ test('every ribbon tab labels its tool groups without clipping or changing the c
         expect(spacing.iconHeight).toBe(26)
         await expect(assistant).toHaveAttribute('aria-pressed', /^(true|false)$/)
       }
+      if (tab === 'Home') {
+        const quick = ribbon.getByRole('group', { name: 'Quick tools', exact: true })
+        await expect(quick.getByRole('button', { name: 'OCR' })).toBeVisible()
+      }
       if (tab === 'AI') {
         const document = ribbon.getByRole('group', { name: 'Document insights', exact: true })
         const pages = ribbon.getByRole('group', { name: 'Current page', exact: true })
@@ -130,6 +134,7 @@ test('every ribbon tab labels its tool groups without clipping or changing the c
         const translation = ribbon.getByRole('group', { name: 'Translation', exact: true })
         await expect(document.getByRole('button', { name: 'Doc Stats' })).toBeVisible()
         await expect(pages.getByRole('button', { name: 'Proofread Page' })).toBeVisible()
+        await expect(pages.getByRole('button', { name: 'OCR' })).toBeVisible()
         await expect(outline.getByRole('button', { name: 'Auto Outline' })).toBeVisible()
         await expect(translation.getByRole('button', { name: 'Translate Page' })).toBeVisible()
       }

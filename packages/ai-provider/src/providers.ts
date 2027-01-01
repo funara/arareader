@@ -108,10 +108,25 @@ export function defaultAiSettings(): AiSettings {
   return {
     provider: GOOGLE_PROVIDER,
     providers: {
-      google: { model: DEFAULT_GOOGLE_MODEL, apiKey: '' },
-      custom: { model: DEFAULT_CUSTOM_MODEL, baseUrl: '', apiKey: '' },
+      google: { model: DEFAULT_GOOGLE_MODEL, ocrModel: '', apiKey: '' },
+      custom: { model: DEFAULT_CUSTOM_MODEL, ocrModel: '', baseUrl: '', apiKey: '' },
     },
   }
+}
+
+/** Resolve the model ID used for Vision / OCR requests (falls back to the active model). */
+export function effectiveOcrModel(config: AiProviderConfig): string {
+  return cleanStr(config.ocrModel) || cleanStr(config.model)
+}
+
+const VISION_MODEL_RE =
+  /gpt-(?:[4-9]|o)|^o[134]\b|gemini|claude-(?:[3-9]|sonnet|opus|haiku)|qwen.*vl|\bvl[-:]|llava|bakllava|minicpm-v|pixtral|mistral-small-[3-9]|gemma-?[3-9]|llama-?3\.2.*vision|llama-?[4-9]|glm-?[4-9]v|glm-?ocr|internvl|molmo|phi-?3\.5-vision|phi-?4-multimodal|deepseek-ocr|olmocr|moondream|omni|vision|ocr/i
+
+/** Best-effort heuristic for whether a configured model accepts image inputs. */
+export function isLikelyVisionModel(provider: AiProviderId, model: string): boolean {
+  if (provider === GOOGLE_PROVIDER) return true
+  const id = cleanStr(model)
+  return id.length > 0 && VISION_MODEL_RE.test(id)
 }
 
 /**
@@ -127,10 +142,12 @@ export function resolveAiSettings(stored: Partial<AiSettings>, defaults: AiSetti
     providers: {
       google: {
         model: cleanStr(google?.model) || defaults.providers.google.model,
+        ocrModel: cleanStr(google?.ocrModel),
         apiKey: cleanStr(google?.apiKey),
       },
       custom: {
         model: cleanStr(custom?.model) || defaults.providers.custom.model,
+        ocrModel: cleanStr(custom?.ocrModel),
         baseUrl: sanitizeCustomBaseUrl(custom?.baseUrl),
         apiKey: cleanStr(custom?.apiKey),
       },
@@ -147,11 +164,13 @@ export function redactAiSettings(settings: AiSettings): AiSettings {
     providers: {
       google: {
         model: google.model,
+        ocrModel: google.ocrModel ?? '',
         apiKey: '',
         hasApiKey: Boolean(google.apiKey && google.apiKey.length > 0),
       },
       custom: {
         model: custom.model,
+        ocrModel: custom.ocrModel ?? '',
         baseUrl: custom.baseUrl ?? '',
         apiKey: '',
         hasApiKey: Boolean(custom.apiKey && custom.apiKey.length > 0),
@@ -183,12 +202,18 @@ export function mergeAiSettings(stored: AiSettings, incoming: Partial<AiSettings
     providers: {
       google: {
         model: hasGoogle ? merged.providers.google.model : stored.providers.google.model,
+        ocrModel: hasGoogle
+          ? cleanStr(incomingGoogle?.ocrModel)
+          : cleanStr(stored.providers.google.ocrModel),
         apiKey: incomingGoogle?.clearApiKey
           ? ''
           : merged.providers.google.apiKey || stored.providers.google.apiKey || '',
       },
       custom: {
         model: hasCustom ? merged.providers.custom.model : stored.providers.custom.model,
+        ocrModel: hasCustom
+          ? cleanStr(incomingCustom?.ocrModel)
+          : cleanStr(stored.providers.custom.ocrModel),
         baseUrl: nextCustomBase,
         apiKey: incomingCustom?.clearApiKey
           ? ''

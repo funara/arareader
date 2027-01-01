@@ -19,6 +19,7 @@ import {
   chatForProvider,
   createStreamWatchdog,
   defaultAiSettings,
+  effectiveOcrModel,
   fetchCustomModels,
   mergeAiSettings,
   redactAiSettings,
@@ -589,8 +590,35 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
   ipcMain.handle(AI_CHANNELS.chat, async (_event, request: AiChatRequest) => {
     const system = typeof request?.system === 'string' ? request.system : ''
     const user = typeof request?.user === 'string' ? request.user : ''
+    const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/webp'])
+    const maxBase64Len = Math.ceil((ATTACHMENT_IMAGE_MAX_BYTES * 4) / 3) + 4
+    let images: Array<{ base64: string; mime: string }> | undefined
+    if (request?.images !== undefined) {
+      if (!Array.isArray(request.images) || request.images.length > 2) {
+        return { ok: false, error: 'Invalid image payload.' }
+      }
+      images = []
+      for (const item of request.images) {
+        if (
+          !item ||
+          typeof item.base64 !== 'string' ||
+          item.base64.length === 0 ||
+          item.base64.length > maxBase64Len ||
+          typeof item.mime !== 'string' ||
+          !allowedMimes.has(item.mime)
+        ) {
+          return { ok: false, error: 'Invalid image payload.' }
+        }
+        images.push({ base64: item.base64, mime: item.mime })
+      }
+    }
     const normalized = resolveAiSettings(await readStoredSettings(), defaultAiSettings())
-    const { provider, config } = activeProviderConfig(normalized)
+    const active = activeProviderConfig(normalized)
+    const provider = active.provider
+    const config =
+      request?.useOcrModel === true
+        ? { ...active.config, model: effectiveOcrModel(active.config) }
+        : active.config
     if (!config.model) return { ok: false, error: 'No model configured.' }
     try {
       return await chatForProvider(
@@ -599,6 +627,7 @@ export function registerAiBridge(options: AiBridgeOptions = {}): void {
         system,
         user,
         AbortSignal.timeout(AI_CHAT_RESPONSE_TIMEOUT_MS),
+        images,
       )
     } catch (err) {
       return { ok: false, error: String(err) }

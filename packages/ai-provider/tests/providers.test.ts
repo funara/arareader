@@ -4,6 +4,8 @@ import {
   DEFAULT_CUSTOM_MODEL,
   DEFAULT_GOOGLE_MODEL,
   defaultAiSettings,
+  effectiveOcrModel,
+  isLikelyVisionModel,
   isProviderConfigured,
   mergeAiSettings,
   redactAiSettings,
@@ -62,7 +64,11 @@ describe('AI provider settings', () => {
       },
       defaultAiSettings(),
     )
-    expect(resolved.providers.google).toEqual({ model: 'gemini-3.1-pro', apiKey: 'key-123' })
+    expect(resolved.providers.google).toEqual({
+      model: 'gemini-3.1-pro',
+      ocrModel: '',
+      apiKey: 'key-123',
+    })
   })
 
   it('treats a provider as configured only when its credentials are present', () => {
@@ -164,5 +170,39 @@ describe('AI provider settings', () => {
     })
     expect(cleared.providers.google.apiKey).toBe('')
     expect(cleared.providers.custom.apiKey).toBe('c-secret')
+  })
+
+  it('resolves, redacts, merges ocrModel and detects likely vision models', () => {
+    const stored = resolveAiSettings(
+      {
+        provider: 'custom',
+        providers: {
+          google: { model: 'gemini-3.8-flash', ocrModel: 'gemini-3.5-flash-lite', apiKey: 'g' },
+          custom: {
+            model: 'llama3',
+            ocrModel: 'qwen2.5vl:7b',
+            baseUrl: 'http://localhost:11434/v1',
+            apiKey: '',
+          },
+        },
+      },
+      defaultAiSettings(),
+    )
+    expect(redactAiSettings(stored).providers.google.ocrModel).toBe('gemini-3.5-flash-lite')
+    expect(redactAiSettings(stored).providers.custom.ocrModel).toBe('qwen2.5vl:7b')
+    expect(effectiveOcrModel(stored.providers.custom)).toBe('qwen2.5vl:7b')
+    expect(effectiveOcrModel({ model: 'gpt-4o-mini', ocrModel: '' })).toBe('gpt-4o-mini')
+
+    const partial = mergeAiSettings(stored, { provider: 'google' })
+    expect(partial.providers.custom.ocrModel).toBe('qwen2.5vl:7b')
+
+    expect(isLikelyVisionModel('google', 'anything')).toBe(true)
+    expect(isLikelyVisionModel('custom', 'qwen2.5vl:7b')).toBe(true)
+    expect(isLikelyVisionModel('custom', 'gpt-4o-mini')).toBe(true)
+    expect(isLikelyVisionModel('custom', 'gpt-6-luna-free')).toBe(true)
+    expect(isLikelyVisionModel('custom', 'claude-sonnet-5.6')).toBe(true)
+    expect(isLikelyVisionModel('custom', 'llava:13b')).toBe(true)
+    expect(isLikelyVisionModel('custom', 'llama3:8b')).toBe(false)
+    expect(isLikelyVisionModel('custom', 'deepseek-r1:14b')).toBe(false)
   })
 })
