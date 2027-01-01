@@ -1594,6 +1594,10 @@ textarea {
   color: var(--text);
 }
 
+.pdf-modal:focus {
+  outline: none;
+}
+
 .pdf-modal-wide {
   min-width: 480px;
   max-width: min(600px, calc(100vw - 48px));

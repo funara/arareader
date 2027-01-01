@@ -445,7 +445,8 @@ export function ProviderModal({
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
         ),
       ).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0)
-    closeButtonRef.current?.focus()
+    if (standalone) dialog.focus()
+    else closeButtonRef.current?.focus()
 
     const trapTab = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return
@@ -476,7 +477,7 @@ export function ProviderModal({
       document.removeEventListener('keydown', trapTab)
       if (previousFocus?.isConnected) previousFocus.focus()
     }
-  }, [])
+  }, [standalone])
 
   const googleModels = useMemo(() => {
     const known: string[] = [...GOOGLE_MODELS]

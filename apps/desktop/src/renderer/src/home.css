@@ -191,6 +191,22 @@ body.vib {
   background: transparent;
 }
 
+:where(button, input, select, textarea, [role='button']):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ai-provider-modal:focus,
+.modal:focus {
+  outline: none;
+}
+
+.ai-provider-close:focus:not(:focus-visible),
+.cl-close-btn:focus:not(:focus-visible),
+.update-close-btn:focus:not(:focus-visible) {
+  outline: none;
+}
+
 button,
 input,
 select,

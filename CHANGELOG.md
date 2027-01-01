@@ -5,6 +5,26 @@ All notable changes to **ARAReader** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.4.0]
+
+### Added
+
+- **Hybrid single-page OCR:** Extract text from the current or a custom page using on-device System OCR (Windows OCR, macOS Vision, Linux Tesseract) with invisible searchable PDF text-layer embedding (`Save As…` or `Replace`), or AI Vision using the active provider or an optional OCR Vision model override in Settings.
+- **PDF compression & resize:** Offline PDF size reduction with Lossless, Balanced, Smallest, and Custom (Max DPI & JPEG quality) presets, live Before → After size preview, image deduplication, metadata/thumbnail cleanup, and safe `Save As…` / `Replace` saving.
+- **Click-to-place draggable images:** Place images onto pages with a live ghost preview, then drag, resize (`Shift` for free aspect ratio), nudge with arrow keys, or delete, while preserving edits across saves.
+
+### Changed
+
+- **Neutral Charcoal dark mode:** Shifted dark surfaces and borders to a calmer neutral charcoal palette with improved contrast for muted labels and filled primary buttons.
+- **Direct Settings window over PDF tabs:** Opening Settings from an open PDF now opens a centered host modal window directly over the active tab instead of returning to Home.
+- **Unified modals & ribbon layout:** Standardized desktop and PDF dialogs to a centered, draggable layout with a single `×` close button in the header (removing redundant `Cancel` / `Close` buttons), snapped Settings height without spurious scrollbars, and reorganized ribbon tabs and icon sizing (adding OCR and Compress PDF to Home).
+- **AI Assistant chatbox & model selector:** Floating composer with a circular send control, clickable active model badge, calmer document-context pill, neutral dark chat bubbles, thin custom scrollbars, and a custom Vision-aware model selector in Settings.
+
+### Fixed
+
+- **Security & reliability hardening:** Enforced host-only IPC boundaries and origin-scoped custom API keys, added main-process file/image size guards, expanded IPv6 SSRF blocking, tightened external URL navigation checks, and stabilized SSE streaming and PDF editing edge cases.
+- **Settings close button focus ring:** Removed the default white focus outline on the standalone Settings window's `×` button when opened by mouse click.
+
 ## [v0.3.0]
 
 ### Added

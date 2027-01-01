@@ -158,7 +158,7 @@ Network communication is strictly gated and limited to the actions below:
 
 | Platform | Target         | Configuration                                                                                             |
 | -------- | -------------- | --------------------------------------------------------------------------------------------------------- |
-| Windows  | NSIS (x64)     | Expected installer: `apps/desktop/release/ARAReader.Setup.0.3.0.exe` (per-user, with `.pdf` association). |
+| Windows  | NSIS (x64)     | Expected installer: `apps/desktop/release/ARAReader.Setup.0.4.0.exe` (per-user, with `.pdf` association). |
 | macOS    | DMG + ZIP      | Configured in `apps/desktop/electron-builder.cjs`; must be built on macOS.                                |
 | Linux    | AppImage + deb | Configured in `apps/desktop/electron-builder.cjs`; must be built on Linux.                                |
 

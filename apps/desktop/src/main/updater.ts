@@ -180,7 +180,7 @@ export async function fetchChangelog(): Promise<ChangelogEntry[]> {
       title: `v${app.getVersion()}`,
       body:
         currentUpdateState.releaseNotes ||
-        `- **NEW**: Real-time auto-updater with GitHub releases integration.\n- **NEW**: In-app changelog modal with release history.\n- **FIX**: Resolved minor UI and theme styling inconsistencies.`,
+        `- **NEW**: Hybrid single-page OCR (on-device System OCR with searchable PDF embedding and AI Vision).\n- **NEW**: Offline PDF compression & resize with Lossless, Balanced, Smallest, and Custom presets.\n- **NEW**: Click-to-place draggable and resizable image insertion.\n- **IMPROVED**: Neutral Charcoal dark mode, direct Settings window over PDF tabs, unified modal headers, and polished AI chatbox.`,
       publishedAt: new Date().toISOString(),
     },
   ]
