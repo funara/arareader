@@ -1516,6 +1516,24 @@ textarea {
   flex-direction: column;
 }
 
+.ai-provider-modal.settings-modal.settings-modal-standalone {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+  border: 1px solid var(--border-strong);
+}
+
+.settings-modal-standalone .ai-provider-head {
+  -webkit-app-region: drag;
+}
+
+.settings-modal-standalone .ai-provider-close {
+  -webkit-app-region: no-drag;
+}
+
 .settings-layout {
   flex: 1;
   display: grid;

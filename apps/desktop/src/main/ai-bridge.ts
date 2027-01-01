@@ -61,6 +61,8 @@ import type {
 export interface AiBridgeOptions {
   /** the host BrowserWindow, used as the dialog parent for attachment pickers */
   getHostWindow?: () => BrowserWindow | null
+  /** checks whether a sender belongs to a trusted host window (main or standalone settings modal) */
+  isHostWebContents?: (wc: WebContents) => boolean
   /** checks whether a PDF view was granted access to a given file path */
   isPdfPathGranted?: (wcId: number, filePath: string) => boolean
   /** `ai:configure`: show the host's provider dialog (Home tab + configure request) */
@@ -345,6 +347,7 @@ function dialogParent(event: IpcMainInvokeEvent): BrowserWindow | null {
 }
 
 function isHostSender(event: IpcMainInvokeEvent): boolean {
+  if (bridgeOptions.isHostWebContents) return bridgeOptions.isHostWebContents(event.sender)
   if (!bridgeOptions.getHostWindow) return true
   return event.sender === bridgeOptions.getHostWindow()?.webContents
 }

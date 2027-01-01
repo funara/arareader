@@ -107,6 +107,8 @@ export interface HomeApi {
   getTheme(): Promise<UiTheme>
   /** switch + persist the UI theme */
   setTheme(theme: UiTheme): Promise<void>
+  /** subscribe to UI theme broadcasts from the host */
+  onThemeChanged?(handler: (theme: UiTheme) => void): () => void
   /** read user profile, saved e-signatures, starred files, and reader defaults */
   getPreferences(): Promise<ReaderPreferences>
   /** persist updated user preferences and broadcast to all views */
@@ -143,6 +145,7 @@ export const HOME_CHANNELS = {
   setLanguage: 'home:set-language',
   getTheme: 'home:get-theme',
   setTheme: 'home:set-theme',
+  themeChanged: 'home:theme-changed',
   getPreferences: 'home:get-preferences',
   setPreferences: 'home:set-preferences',
   preferencesChanged: 'home:preferences-changed',

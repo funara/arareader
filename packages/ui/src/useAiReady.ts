@@ -26,7 +26,7 @@ export interface UseAiReadyOptions {
  * provider is configured — Gemini needs an API key, an OpenAI-compatible
  * endpoint needs a base URL.
  */
-export function useAiReady(options: UseAiReadyOptions): { isReady: boolean } {
+export function useAiReady(options: UseAiReadyOptions): { isReady: boolean; activeModel: string } {
   const [settings, setSettings] = useState<AiReadySettings | null>(options.initialSettings ?? null)
 
   useEffect(() => {
@@ -72,5 +72,10 @@ export function useAiReady(options: UseAiReadyOptions): { isReady: boolean } {
       ? Boolean(providers?.custom?.baseUrl?.trim())
       : Boolean(providers?.google?.hasApiKey || providers?.google?.apiKey?.trim())
 
-  return { isReady }
+  const activeModel =
+    provider === 'custom'
+      ? (providers?.custom?.model?.trim() ?? '')
+      : (providers?.google?.model?.trim() ?? '')
+
+  return { isReady, activeModel }
 }

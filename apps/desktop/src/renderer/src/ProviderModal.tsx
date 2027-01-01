@@ -276,6 +276,8 @@ export interface ProviderModalProps {
   onSaved?: () => void
   /** optional initial tab when opened from a specific affordance */
   initialSection?: SettingsSection
+  /** render filling a standalone modal BrowserWindow instead of an in-page overlay */
+  standalone?: boolean
 }
 
 /**
@@ -289,6 +291,7 @@ export function ProviderModal({
   onClose,
   onSaved,
   initialSection = 'profile',
+  standalone = false,
 }: ProviderModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection)
 
@@ -814,6 +817,1037 @@ export function ProviderModal({
         ? sigTyped.trim().length > 0
         : processedUpload !== null
 
+  const dialog = (
+    <div
+      ref={dialogRef}
+      className={`ai-provider-modal settings-modal${standalone ? ' settings-modal-standalone' : ''}`}
+      role="dialog"
+      tabIndex={-1}
+      aria-modal="true"
+      aria-labelledby="ai-provider-title"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <header className="ai-provider-head">
+        <h3 id="ai-provider-title" className="ai-provider-title">
+          Settings
+        </h3>
+        <button
+          ref={closeButtonRef}
+          type="button"
+          className="ai-provider-close"
+          onClick={onClose}
+          aria-label="Close"
+          title="Close"
+        >
+          <CloseIcon />
+        </button>
+      </header>
+
+      <div className="settings-layout">
+        {/* Left Settings Navigation Rail */}
+        <nav className="settings-nav" aria-label="Settings sections">
+          <button
+            type="button"
+            className={`settings-nav-btn${activeSection === 'profile' ? ' active' : ''}`}
+            onClick={() => {
+              setActiveSection('profile')
+              setError('')
+            }}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <span>Profile</span>
+          </button>
+          <button
+            type="button"
+            className={`settings-nav-btn${activeSection === 'ai' ? ' active' : ''}`}
+            onClick={() => {
+              setActiveSection('ai')
+              setError('')
+            }}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+              <path d="M5 3v4" />
+              <path d="M19 17v4" />
+              <path d="M3 5h4" />
+              <path d="M17 19h4" />
+            </svg>
+            <span>AI Copilot</span>
+          </button>
+          <button
+            type="button"
+            className={`settings-nav-btn${activeSection === 'esign' ? ' active' : ''}`}
+            onClick={() => {
+              setActiveSection('esign')
+              setError('')
+            }}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              <path d="m15 5 4 4" />
+            </svg>
+            <span>E-Sign</span>
+            {prefs.signatures.length > 0 && (
+              <span className="settings-nav-badge">{prefs.signatures.length}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className={`settings-nav-btn${activeSection === 'general' ? ' active' : ''}`}
+            onClick={() => {
+              setActiveSection('general')
+              setError('')
+            }}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span>Preferences</span>
+          </button>
+        </nav>
+
+        {/* Right Settings Content Pane */}
+        <div className="settings-pane">
+          {activeSection === 'ai' && (
+            <>
+              <div className="ai-provider-switch" role="tablist" aria-label="AI provider">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={choice === 'google'}
+                  className={`ai-provider-switch-btn${choice === 'google' ? ' active' : ''}`}
+                  onClick={() => {
+                    setChoice('google')
+                    setError('')
+                  }}
+                >
+                  Gemini (Google AI)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={choice === 'custom'}
+                  className={`ai-provider-switch-btn${choice === 'custom' ? ' active' : ''}`}
+                  onClick={() => {
+                    setChoice('custom')
+                    setError('')
+                  }}
+                >
+                  OpenAI-Compatible / Local
+                </button>
+              </div>
+
+              {choice === 'google' ? (
+                <div className="ai-provider-fields">
+                  <div className="ai-provider-field">
+                    <label htmlFor="ai-provider-google-model" className="ai-provider-label">
+                      Model
+                    </label>
+                    <select
+                      id="ai-provider-google-model"
+                      value={googleModel}
+                      disabled={!loaded}
+                      onChange={(event) => setGoogleModel(event.target.value)}
+                    >
+                      {googleModels.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="ai-provider-field">
+                    <div className="ai-provider-label-row">
+                      <label htmlFor="ai-provider-google-key" className="ai-provider-label">
+                        API key
+                      </label>
+                      <button type="button" className="ai-provider-link" onClick={openStudio}>
+                        Get a key ↗
+                      </button>
+                    </div>
+                    <div className="ai-provider-input-wrap">
+                      <input
+                        id="ai-provider-google-key"
+                        type={showKey ? 'text' : 'password'}
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={!loaded}
+                        value={googleKey}
+                        placeholder={keyPlaceholder(hasSavedGoogleKey, 'AIza…')}
+                        onChange={(event) => setGoogleKey(event.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="ai-provider-eye"
+                        onClick={() => setShowKey((prev) => !prev)}
+                        tabIndex={-1}
+                        aria-label={showKey ? 'Hide key' : 'Show key'}
+                        title={showKey ? 'Hide key' : 'Show key'}
+                      >
+                        <EyeIcon off={showKey} />
+                      </button>
+                    </div>
+                    <p className="ai-provider-hint">{googleKeyHint}</p>
+                  </div>
+
+                  <div className="ai-provider-field">
+                    <label htmlFor="ai-provider-google-ocr-model" className="ai-provider-label">
+                      OCR Vision model
+                      <span className="ai-provider-optional">optional</span>
+                    </label>
+                    <select
+                      id="ai-provider-google-ocr-model"
+                      value={googleOcrModel}
+                      disabled={!loaded}
+                      onChange={(event) => setGoogleOcrModel(event.target.value)}
+                    >
+                      <option value="">Same as active model ({googleModel})</option>
+                      {googleModels.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="ai-provider-hint">
+                      All Gemini models support Vision / OCR. Pick Flash Lite to save tokens.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="ai-provider-fields">
+                  <div className="ai-provider-field">
+                    <label htmlFor="ai-provider-endpoint" className="ai-provider-label">
+                      Endpoint
+                    </label>
+                    <input
+                      id="ai-provider-endpoint"
+                      value={endpoint}
+                      disabled={!loaded}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="https://api.openai.com/v1"
+                      onChange={(event) => {
+                        setEndpoint(event.target.value)
+                        setModels([])
+                      }}
+                    />
+                    <div className="ai-provider-presets">
+                      {CUSTOM_ENDPOINT_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className="ai-provider-preset"
+                          onClick={() => {
+                            setEndpoint(preset.baseUrl)
+                            setModels([])
+                          }}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="ai-provider-field">
+                    <div className="ai-provider-label-row">
+                      <label htmlFor="ai-provider-key" className="ai-provider-label">
+                        API key
+                        {isLocalhostEndpoint(endpoint) && (
+                          <span className="ai-provider-optional">optional</span>
+                        )}
+                      </label>
+                      {hasSavedKey && <span className="ai-provider-saved">Saved</span>}
+                    </div>
+                    <div className="ai-provider-input-wrap">
+                      <input
+                        ref={apiKeyInputRef}
+                        id="ai-provider-key"
+                        type={showKey ? 'text' : 'password'}
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={!loaded}
+                        value={apiKey}
+                        placeholder={keyPlaceholder(hasSavedKey, 'sk-…')}
+                        onChange={(event) => setApiKey(event.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="ai-provider-eye"
+                        onClick={() => setShowKey((prev) => !prev)}
+                        tabIndex={-1}
+                        aria-label={showKey ? 'Hide key' : 'Show key'}
+                        title={showKey ? 'Hide key' : 'Show key'}
+                      >
+                        <EyeIcon off={showKey} />
+                      </button>
+                    </div>
+                    <p className="ai-provider-hint">{customKeyHint}</p>
+                  </div>
+
+                  <div className="ai-provider-field">
+                    <div className="ai-provider-label-row">
+                      <label htmlFor="ai-provider-model" className="ai-provider-label">
+                        Model
+                        {models.length > 0 && (
+                          <span className="ai-model-count-badge">{models.length} available</span>
+                        )}
+                      </label>
+                      <button
+                        type="button"
+                        className="ai-provider-link"
+                        onClick={() => void fetchModels()}
+                        disabled={fetching || !endpoint.trim()}
+                      >
+                        {fetching ? 'Fetching…' : 'Fetch models'}
+                      </button>
+                    </div>
+                    <div className="ai-model-combobox" ref={modelComboRef}>
+                      <input
+                        id="ai-provider-model"
+                        value={model}
+                        disabled={!loaded}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={DEFAULT_CUSTOM_MODEL}
+                        onFocus={() => {
+                          setOcrModelMenuOpen(false)
+                          if (models.length > 0) setModelMenuOpen(true)
+                        }}
+                        onChange={(event) => setModel(event.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className={`ai-model-dropdown-btn${modelMenuOpen ? ' open' : ''}`}
+                        aria-label="Toggle model list"
+                        title={
+                          models.length > 0
+                            ? `Choose from ${models.length} fetched models`
+                            : 'Fetch and show models'
+                        }
+                        disabled={!loaded || fetching}
+                        onClick={() => {
+                          setOcrModelMenuOpen(false)
+                          if (models.length > 0) {
+                            setModelMenuOpen((prev) => !prev)
+                          } else {
+                            void fetchModels()
+                          }
+                        }}
+                      >
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+
+                      {modelMenuOpen && models.length > 0 && (
+                        <ul
+                          className="ai-model-dropdown-menu"
+                          role="listbox"
+                          aria-label="Available models"
+                        >
+                          {models.map((item) => {
+                            const selected = item === model.trim()
+                            return (
+                              <li key={item} role="option" aria-selected={selected}>
+                                <button
+                                  type="button"
+                                  className={`ai-model-dropdown-option${selected ? ' selected' : ''}`}
+                                  onClick={() => {
+                                    setModel(item)
+                                    setModelMenuOpen(false)
+                                  }}
+                                >
+                                  <span className="ai-model-dropdown-id">{item}</span>
+                                  {selected && (
+                                    <span className="ai-model-dropdown-check" aria-hidden="true">
+                                      ✓
+                                    </span>
+                                  )}
+                                </button>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                    <p className="ai-provider-hint">
+                      {models.length > 0
+                        ? 'Click the dropdown to pick a fetched model, or type any model ID.'
+                        : 'Click Fetch models to load available models, or type a model ID.'}
+                    </p>
+                  </div>
+
+                  <div className="ai-provider-field">
+                    <label htmlFor="ai-provider-custom-ocr-model" className="ai-provider-label">
+                      OCR Vision model
+                      <span className="ai-provider-optional">optional</span>
+                    </label>
+                    <div className="ai-model-combobox" ref={ocrModelComboRef}>
+                      <input
+                        id="ai-provider-custom-ocr-model"
+                        value={customOcrModel}
+                        disabled={!loaded}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="Same as active model (e.g. qwen2.5vl, gpt-4o-mini)"
+                        onFocus={() => {
+                          setModelMenuOpen(false)
+                          if (models.length > 0) setOcrModelMenuOpen(true)
+                        }}
+                        onChange={(event) => {
+                          setCustomOcrModel(event.target.value)
+                          if (models.length > 0) setOcrModelMenuOpen(true)
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className={`ai-model-dropdown-btn${ocrModelMenuOpen ? ' open' : ''}`}
+                        aria-label="Toggle OCR vision model list"
+                        title={
+                          models.length > 0
+                            ? `Choose from ${models.length} fetched models`
+                            : 'Fetch and show models'
+                        }
+                        disabled={!loaded || fetching}
+                        onClick={() => {
+                          setModelMenuOpen(false)
+                          if (models.length > 0) {
+                            setOcrModelMenuOpen((prev) => !prev)
+                          } else {
+                            void fetchModels()
+                          }
+                        }}
+                      >
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
+                      </button>
+
+                      {ocrModelMenuOpen && models.length > 0 && (
+                        <ul
+                          className="ai-model-dropdown-menu"
+                          role="listbox"
+                          aria-label="Available OCR vision models"
+                        >
+                          <li role="option" aria-selected={customOcrModel.trim() === ''}>
+                            <button
+                              type="button"
+                              className={`ai-model-dropdown-option${customOcrModel.trim() === '' ? ' selected' : ''}`}
+                              onClick={() => {
+                                setCustomOcrModel('')
+                                setOcrModelMenuOpen(false)
+                              }}
+                            >
+                              <span className="ai-model-dropdown-id ai-model-dropdown-default">
+                                Same as active model
+                              </span>
+                              {customOcrModel.trim() === '' && (
+                                <span className="ai-model-dropdown-check" aria-hidden="true">
+                                  ✓
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                          {ocrModelOptions.map((item) => {
+                            const selected = item === customOcrModel.trim()
+                            const vision = isLikelyVisionModel('custom', item)
+                            return (
+                              <li key={item} role="option" aria-selected={selected}>
+                                <button
+                                  type="button"
+                                  className={`ai-model-dropdown-option${selected ? ' selected' : ''}`}
+                                  onClick={() => {
+                                    setCustomOcrModel(item)
+                                    setOcrModelMenuOpen(false)
+                                  }}
+                                >
+                                  <span className="ai-model-dropdown-id">{item}</span>
+                                  <span className="ai-model-dropdown-meta">
+                                    {vision && <span className="ai-model-vision-tag">Vision</span>}
+                                    {selected && (
+                                      <span className="ai-model-dropdown-check" aria-hidden="true">
+                                        ✓
+                                      </span>
+                                    )}
+                                  </span>
+                                </button>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                    <p className="ai-provider-hint">
+                      Leave blank to use your active model, or choose a vision-capable model for AI
+                      OCR.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {activeSection === 'profile' && (
+            <div className="settings-section-body">
+              <div className="settings-section-intro">
+                <h4>Profile</h4>
+                <p>Your name and details for greetings, notes, and signatures.</p>
+              </div>
+
+              <div className="settings-grid-2">
+                <div className="ai-provider-field">
+                  <label htmlFor="profile-display-name" className="ai-provider-label">
+                    Display Name
+                  </label>
+                  <input
+                    id="profile-display-name"
+                    type="text"
+                    value={prefs.profile.displayName}
+                    placeholder="e.g. Jhon"
+                    onChange={(e) => updateProfileField('displayName', e.target.value)}
+                  />
+                  <p className="ai-provider-hint">Shown in your Home greeting.</p>
+                </div>
+
+                <div className="ai-provider-field">
+                  <label htmlFor="profile-full-name" className="ai-provider-label">
+                    Full Name
+                  </label>
+                  <input
+                    id="profile-full-name"
+                    type="text"
+                    value={prefs.profile.fullName}
+                    placeholder="e.g. Jhon Doe"
+                    onChange={(e) => updateProfileField('fullName', e.target.value)}
+                  />
+                  <p className="ai-provider-hint">Used on signatures and PDF metadata.</p>
+                </div>
+              </div>
+
+              <div className="settings-grid-2">
+                <div className="ai-provider-field">
+                  <label htmlFor="profile-title" className="ai-provider-label">
+                    Role / Title <span className="ai-provider-optional">optional</span>
+                  </label>
+                  <input
+                    id="profile-title"
+                    type="text"
+                    value={prefs.profile.title}
+                    placeholder="e.g. Data Scientist"
+                    onChange={(e) => updateProfileField('title', e.target.value)}
+                  />
+                </div>
+
+                <div className="ai-provider-field">
+                  <label htmlFor="profile-org" className="ai-provider-label">
+                    Organization <span className="ai-provider-optional">optional</span>
+                  </label>
+                  <input
+                    id="profile-org"
+                    type="text"
+                    value={prefs.profile.organization}
+                    placeholder="e.g. ARA Ecosystem"
+                    onChange={(e) => updateProfileField('organization', e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="ai-provider-field">
+                <label htmlFor="profile-email" className="ai-provider-label">
+                  Email <span className="ai-provider-optional">optional</span>
+                </label>
+                <input
+                  id="profile-email"
+                  type="email"
+                  value={prefs.profile.email}
+                  placeholder="jhon.doe@gmail.com"
+                  onChange={(e) => updateProfileField('email', e.target.value)}
+                />
+              </div>
+
+              <label className="settings-toggle-row">
+                <div>
+                  <div className="settings-toggle-title">Use as default PDF author</div>
+                  <div className="settings-toggle-desc">
+                    Pre-fill your name as author when saving PDFs.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={prefs.profile.useAsDefaultAuthor}
+                  onChange={(e) => updateProfileField('useAsDefaultAuthor', e.target.checked)}
+                />
+              </label>
+            </div>
+          )}
+
+          {activeSection === 'esign' && (
+            <div className="settings-section-body">
+              <div className="settings-section-header-row">
+                <div>
+                  <h4>E-Sign</h4>
+                  <p>Save your signatures in any PDF.</p>
+                </div>
+                {!creatingSig && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      setSigLabel(prefs.signatures.length === 0 ? 'Primary Signature' : 'Initials')
+                      setCreatingSig(true)
+                    }}
+                  >
+                    + Add Signature
+                  </button>
+                )}
+              </div>
+
+              {savedNotice && <div className="settings-inline-notice">{savedNotice}</div>}
+
+              {creatingSig ? (
+                <div className="esign-creator-card">
+                  <div className="esign-creator-top">
+                    <div className="ai-provider-field" style={{ flex: 1 }}>
+                      <label htmlFor="esign-label-input" className="ai-provider-label">
+                        Signature Label
+                      </label>
+                      <input
+                        id="esign-label-input"
+                        type="text"
+                        value={sigLabel}
+                        placeholder="e.g. Primary Signature, Initials"
+                        onChange={(e) => setSigLabel(e.target.value)}
+                      />
+                    </div>
+                    <div className="esign-color-picker">
+                      <span className="ai-provider-label">Ink</span>
+                      <div className="esign-color-dots">
+                        {SIGN_COLORS.map((c, idx) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className={`esign-color-dot${idx === sigColorIdx ? ' active' : ''}`}
+                            style={{ backgroundColor: c.hex }}
+                            title={c.label}
+                            aria-label={c.label}
+                            onClick={() => setSigColorIdx(idx)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="esign-mode-tabs">
+                    <button
+                      type="button"
+                      className={`esign-mode-tab${sigMode === 'draw' ? ' active' : ''}`}
+                      onClick={() => setSigMode('draw')}
+                    >
+                      Draw
+                    </button>
+                    <button
+                      type="button"
+                      className={`esign-mode-tab${sigMode === 'type' ? ' active' : ''}`}
+                      onClick={() => setSigMode('type')}
+                    >
+                      Type
+                    </button>
+                    <button
+                      type="button"
+                      className={`esign-mode-tab${sigMode === 'image' ? ' active' : ''}`}
+                      onClick={() => setSigMode('image')}
+                    >
+                      Upload Image
+                    </button>
+                  </div>
+
+                  {sigMode === 'draw' && (
+                    <div className="esign-pad-wrap">
+                      <canvas
+                        ref={sigPadRef}
+                        className="esign-pad-canvas"
+                        width={SIGN_PAD_W}
+                        height={SIGN_PAD_H}
+                        onPointerDown={onPadDown}
+                        onPointerMove={onPadMove}
+                        onPointerUp={onPadUp}
+                        onPointerCancel={onPadUp}
+                      />
+                      <div className="esign-pad-baseline" />
+                      <button type="button" className="esign-pad-clear" onClick={clearSigPad}>
+                        Clear
+                      </button>
+                    </div>
+                  )}
+
+                  {sigMode === 'type' && (
+                    <div className="esign-type-wrap">
+                      <input
+                        type="text"
+                        className="esign-type-input"
+                        value={sigTyped}
+                        placeholder="Type your name or initials…"
+                        onChange={(e) => setSigTyped(e.target.value)}
+                      />
+                      <div className="esign-font-grid">
+                        {SIGN_FONTS.map((f, idx) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            className={`esign-font-card${idx === sigFontIdx ? ' active' : ''}`}
+                            style={{
+                              fontFamily: f.family,
+                              fontStyle: f.italic ? 'italic' : 'normal',
+                              color: activeColor.hex,
+                            }}
+                            onClick={() => setSigFontIdx(idx)}
+                          >
+                            {sigTyped.trim() || 'Signature'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {sigMode === 'image' && (
+                    <div className="esign-upload-wrap">
+                      <input
+                        ref={sigFileRef}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => void onPickSigImage(e)}
+                      />
+                      {processedUpload ? (
+                        <div
+                          className="esign-upload-box"
+                          onClick={() => sigFileRef.current?.click()}
+                        >
+                          <img src={processedUpload.url} alt="Uploaded signature" />
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="esign-upload-box empty"
+                          onClick={() => sigFileRef.current?.click()}
+                        >
+                          <span>Click to select a signature image (PNG / JPG)</span>
+                        </button>
+                      )}
+                      <label className="esign-bw-toggle">
+                        <input
+                          type="checkbox"
+                          checked={sigBw}
+                          onChange={(e) => setSigBw(e.target.checked)}
+                        />
+                        <span>Remove paper background &amp; apply selected ink color</span>
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="esign-creator-actions">
+                    <button
+                      type="button"
+                      className="ai-provider-btn"
+                      onClick={() => setCreatingSig(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="ai-provider-btn primary"
+                      disabled={!canSaveNewSig}
+                      onClick={() => void saveNewSignature()}
+                    >
+                      Save to Vault
+                    </button>
+                  </div>
+                </div>
+              ) : prefs.signatures.length === 0 ? (
+                <div className="esign-empty-card">
+                  <p>No saved signatures yet.</p>
+                  <span>
+                    Create a drawn, typed, or uploaded signature once and reuse it across all your
+                    PDF documents.
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setCreatingSig(true)}
+                  >
+                    Create First Signature
+                  </button>
+                </div>
+              ) : (
+                <div className="esign-list">
+                  {prefs.signatures.map((sig) => (
+                    <div key={sig.id} className="esign-item-card">
+                      <div className="esign-item-preview">
+                        <SavedSignaturePreview sig={sig} />
+                      </div>
+                      <div className="esign-item-meta">
+                        <div className="esign-item-title-row">
+                          <span className="esign-item-label">{sig.label}</span>
+                          {sig.isDefault && <span className="esign-default-badge">Default</span>}
+                        </div>
+                        <span className="esign-item-sub">
+                          {sig.kind === 'strokes' ? 'Vector Ink Signature' : 'Stamp Signature'}
+                        </span>
+                      </div>
+                      <div className="esign-item-actions">
+                        {!sig.isDefault && (
+                          <button
+                            type="button"
+                            className="btn-ghost-sm"
+                            onClick={() => void setDefaultSignature(sig.id)}
+                          >
+                            Set Default
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="esign-delete-btn"
+                          title="Delete signature"
+                          aria-label={`Delete ${sig.label}`}
+                          onClick={() => void deleteSignature(sig.id)}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeSection === 'general' && (
+            <div className="settings-section-body">
+              <div className="settings-section-intro">
+                <h4>Preferences</h4>
+                <p>Appearance and default reader behavior.</p>
+              </div>
+
+              <div className="ai-provider-field">
+                <label className="ai-provider-label">Appearance Theme</label>
+                <div className="settings-segmented">
+                  {(['light', 'dark', 'system'] as UiTheme[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`settings-seg-btn${themePref === mode ? ' active' : ''}`}
+                      onClick={() => void handleThemeChange(mode)}
+                    >
+                      {mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'System'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="settings-grid-2">
+                <div className="ai-provider-field">
+                  <label htmlFor="pref-default-zoom" className="ai-provider-label">
+                    Default PDF Zoom
+                  </label>
+                  <select
+                    id="pref-default-zoom"
+                    value={prefs.defaultZoom}
+                    onChange={(e) =>
+                      setPrefs((prev) => ({
+                        ...prev,
+                        defaultZoom: e.target.value as ReaderPreferences['defaultZoom'],
+                      }))
+                    }
+                  >
+                    <option value="fit-width">Fit Page Width</option>
+                    <option value="fit-page">Fit Whole Page</option>
+                    <option value="100">100% Actual Size</option>
+                    <option value="125">125% Comfortable Read</option>
+                  </select>
+                </div>
+
+                <div className="ai-provider-field">
+                  <label htmlFor="pref-default-sidebar" className="ai-provider-label">
+                    Default Left Panel
+                  </label>
+                  <select
+                    id="pref-default-sidebar"
+                    value={prefs.defaultSidebar}
+                    onChange={(e) =>
+                      setPrefs((prev) => ({
+                        ...prev,
+                        defaultSidebar: e.target.value as ReaderPreferences['defaultSidebar'],
+                      }))
+                    }
+                  >
+                    <option value="none">Collapsed (Maximum Canvas)</option>
+                    <option value="thumbs">Page Thumbnails</option>
+                    <option value="outline">Document Outline (Bookmarks)</option>
+                  </select>
+                </div>
+              </div>
+
+              <label className="settings-toggle-row">
+                <div>
+                  <div className="settings-toggle-title">Auto-save PDF annotations &amp; forms</div>
+                  <div className="settings-toggle-desc">
+                    Auto-save starts only after you explicitly save the PDF once. After that, edits
+                    are written back to the open file on blur or periodically.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={prefs.autosave}
+                  onChange={(e) => setPrefs((prev) => ({ ...prev, autosave: e.target.checked }))}
+                />
+              </label>
+
+              <label className="settings-toggle-row">
+                <div>
+                  <div className="settings-toggle-title">
+                    Adaptive AI recommendations on document open
+                  </div>
+                  <div className="settings-toggle-desc">
+                    When enabled, opening a PDF while AI is connected sends its filename, page
+                    count, up to 10 outline titles, and up to 1,200 characters from the first 3
+                    pages to your configured AI provider for tailored prompts. This is separate from
+                    chat messages you choose to send.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={!loaded}
+                  checked={
+                    prefs.aiAutoSuggestionsConsentVersion === 1 && prefs.aiAutoSuggestions === true
+                  }
+                  onChange={(e) => {
+                    const next = {
+                      ...prefs,
+                      aiAutoSuggestions: e.target.checked,
+                      aiAutoSuggestionsConsentVersion: 1 as const,
+                      aiAutoSuggestionsConsentAction: true,
+                    }
+                    setError('')
+                    void persistPrefs(next).catch((err: unknown) => setError(errorText(err)))
+                  }}
+                />
+              </label>
+
+              <div className="settings-maintenance-row">
+                <div>
+                  <div className="settings-toggle-title">Application Updates</div>
+                  <div className="settings-toggle-desc">
+                    Check GitHub Releases for a newer version of ARAReader.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-ghost-sm"
+                  onClick={() => {
+                    void window.reader.checkForUpdates()
+                    setSavedNotice('Checking for updates in the background…')
+                    setTimeout(() => setSavedNotice(''), 2500)
+                  }}
+                >
+                  Check for Updates
+                </button>
+              </div>
+              {savedNotice && <div className="settings-inline-notice">{savedNotice}</div>}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <div className="ai-provider-error" role="alert">
+          <AlertIcon />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className="ai-provider-actions">
+        <button type="button" className="ai-provider-btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="ai-provider-btn primary"
+          onClick={() => void saveAll()}
+          disabled={!loaded || saving}
+        >
+          {saving ? 'Saving…' : 'Save Changes'}
+        </button>
+      </div>
+    </div>
+  )
+
+  if (standalone) return dialog
+
   return (
     <div
       className="modal-overlay ai-provider-overlay"
@@ -821,1042 +1855,7 @@ export function ProviderModal({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div
-        ref={dialogRef}
-        className="ai-provider-modal settings-modal"
-        role="dialog"
-        tabIndex={-1}
-        aria-modal="true"
-        aria-labelledby="ai-provider-title"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className="ai-provider-head">
-          <h3 id="ai-provider-title" className="ai-provider-title">
-            Settings
-          </h3>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            className="ai-provider-close"
-            onClick={onClose}
-            aria-label="Close"
-            title="Close"
-          >
-            <CloseIcon />
-          </button>
-        </header>
-
-        <div className="settings-layout">
-          {/* Left Settings Navigation Rail */}
-          <nav className="settings-nav" aria-label="Settings sections">
-            <button
-              type="button"
-              className={`settings-nav-btn${activeSection === 'profile' ? ' active' : ''}`}
-              onClick={() => {
-                setActiveSection('profile')
-                setError('')
-              }}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-              <span>Profile</span>
-            </button>
-            <button
-              type="button"
-              className={`settings-nav-btn${activeSection === 'ai' ? ' active' : ''}`}
-              onClick={() => {
-                setActiveSection('ai')
-                setError('')
-              }}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
-                <path d="M5 3v4" />
-                <path d="M19 17v4" />
-                <path d="M3 5h4" />
-                <path d="M17 19h4" />
-              </svg>
-              <span>AI Copilot</span>
-            </button>
-            <button
-              type="button"
-              className={`settings-nav-btn${activeSection === 'esign' ? ' active' : ''}`}
-              onClick={() => {
-                setActiveSection('esign')
-                setError('')
-              }}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                <path d="m15 5 4 4" />
-              </svg>
-              <span>E-Sign</span>
-              {prefs.signatures.length > 0 && (
-                <span className="settings-nav-badge">{prefs.signatures.length}</span>
-              )}
-            </button>
-            <button
-              type="button"
-              className={`settings-nav-btn${activeSection === 'general' ? ' active' : ''}`}
-              onClick={() => {
-                setActiveSection('general')
-                setError('')
-              }}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg>
-              <span>Preferences</span>
-            </button>
-          </nav>
-
-          {/* Right Settings Content Pane */}
-          <div className="settings-pane">
-            {activeSection === 'ai' && (
-              <>
-                <div className="ai-provider-switch" role="tablist" aria-label="AI provider">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={choice === 'google'}
-                    className={`ai-provider-switch-btn${choice === 'google' ? ' active' : ''}`}
-                    onClick={() => {
-                      setChoice('google')
-                      setError('')
-                    }}
-                  >
-                    Gemini (Google AI)
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={choice === 'custom'}
-                    className={`ai-provider-switch-btn${choice === 'custom' ? ' active' : ''}`}
-                    onClick={() => {
-                      setChoice('custom')
-                      setError('')
-                    }}
-                  >
-                    OpenAI-Compatible / Local
-                  </button>
-                </div>
-
-                {choice === 'google' ? (
-                  <div className="ai-provider-fields">
-                    <div className="ai-provider-field">
-                      <label htmlFor="ai-provider-google-model" className="ai-provider-label">
-                        Model
-                      </label>
-                      <select
-                        id="ai-provider-google-model"
-                        value={googleModel}
-                        disabled={!loaded}
-                        onChange={(event) => setGoogleModel(event.target.value)}
-                      >
-                        {googleModels.map((value) => (
-                          <option key={value} value={value}>
-                            {value}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="ai-provider-field">
-                      <div className="ai-provider-label-row">
-                        <label htmlFor="ai-provider-google-key" className="ai-provider-label">
-                          API key
-                        </label>
-                        <button type="button" className="ai-provider-link" onClick={openStudio}>
-                          Get a key ↗
-                        </button>
-                      </div>
-                      <div className="ai-provider-input-wrap">
-                        <input
-                          id="ai-provider-google-key"
-                          type={showKey ? 'text' : 'password'}
-                          autoComplete="off"
-                          spellCheck={false}
-                          disabled={!loaded}
-                          value={googleKey}
-                          placeholder={keyPlaceholder(hasSavedGoogleKey, 'AIza…')}
-                          onChange={(event) => setGoogleKey(event.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="ai-provider-eye"
-                          onClick={() => setShowKey((prev) => !prev)}
-                          tabIndex={-1}
-                          aria-label={showKey ? 'Hide key' : 'Show key'}
-                          title={showKey ? 'Hide key' : 'Show key'}
-                        >
-                          <EyeIcon off={showKey} />
-                        </button>
-                      </div>
-                      <p className="ai-provider-hint">{googleKeyHint}</p>
-                    </div>
-
-                    <div className="ai-provider-field">
-                      <label htmlFor="ai-provider-google-ocr-model" className="ai-provider-label">
-                        OCR Vision model
-                        <span className="ai-provider-optional">optional</span>
-                      </label>
-                      <select
-                        id="ai-provider-google-ocr-model"
-                        value={googleOcrModel}
-                        disabled={!loaded}
-                        onChange={(event) => setGoogleOcrModel(event.target.value)}
-                      >
-                        <option value="">Same as active model ({googleModel})</option>
-                        {googleModels.map((value) => (
-                          <option key={value} value={value}>
-                            {value}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="ai-provider-hint">
-                        All Gemini models support Vision / OCR. Pick Flash Lite to save tokens.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="ai-provider-fields">
-                    <div className="ai-provider-field">
-                      <label htmlFor="ai-provider-endpoint" className="ai-provider-label">
-                        Endpoint
-                      </label>
-                      <input
-                        id="ai-provider-endpoint"
-                        value={endpoint}
-                        disabled={!loaded}
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="https://api.openai.com/v1"
-                        onChange={(event) => {
-                          setEndpoint(event.target.value)
-                          setModels([])
-                        }}
-                      />
-                      <div className="ai-provider-presets">
-                        {CUSTOM_ENDPOINT_PRESETS.map((preset) => (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            className="ai-provider-preset"
-                            onClick={() => {
-                              setEndpoint(preset.baseUrl)
-                              setModels([])
-                            }}
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="ai-provider-field">
-                      <div className="ai-provider-label-row">
-                        <label htmlFor="ai-provider-key" className="ai-provider-label">
-                          API key
-                          {isLocalhostEndpoint(endpoint) && (
-                            <span className="ai-provider-optional">optional</span>
-                          )}
-                        </label>
-                        {hasSavedKey && <span className="ai-provider-saved">Saved</span>}
-                      </div>
-                      <div className="ai-provider-input-wrap">
-                        <input
-                          ref={apiKeyInputRef}
-                          id="ai-provider-key"
-                          type={showKey ? 'text' : 'password'}
-                          autoComplete="off"
-                          spellCheck={false}
-                          disabled={!loaded}
-                          value={apiKey}
-                          placeholder={keyPlaceholder(hasSavedKey, 'sk-…')}
-                          onChange={(event) => setApiKey(event.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="ai-provider-eye"
-                          onClick={() => setShowKey((prev) => !prev)}
-                          tabIndex={-1}
-                          aria-label={showKey ? 'Hide key' : 'Show key'}
-                          title={showKey ? 'Hide key' : 'Show key'}
-                        >
-                          <EyeIcon off={showKey} />
-                        </button>
-                      </div>
-                      <p className="ai-provider-hint">{customKeyHint}</p>
-                    </div>
-
-                    <div className="ai-provider-field">
-                      <div className="ai-provider-label-row">
-                        <label htmlFor="ai-provider-model" className="ai-provider-label">
-                          Model
-                          {models.length > 0 && (
-                            <span className="ai-model-count-badge">{models.length} available</span>
-                          )}
-                        </label>
-                        <button
-                          type="button"
-                          className="ai-provider-link"
-                          onClick={() => void fetchModels()}
-                          disabled={fetching || !endpoint.trim()}
-                        >
-                          {fetching ? 'Fetching…' : 'Fetch models'}
-                        </button>
-                      </div>
-                      <div className="ai-model-combobox" ref={modelComboRef}>
-                        <input
-                          id="ai-provider-model"
-                          value={model}
-                          disabled={!loaded}
-                          autoComplete="off"
-                          spellCheck={false}
-                          placeholder={DEFAULT_CUSTOM_MODEL}
-                          onFocus={() => {
-                            setOcrModelMenuOpen(false)
-                            if (models.length > 0) setModelMenuOpen(true)
-                          }}
-                          onChange={(event) => setModel(event.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className={`ai-model-dropdown-btn${modelMenuOpen ? ' open' : ''}`}
-                          aria-label="Toggle model list"
-                          title={
-                            models.length > 0
-                              ? `Choose from ${models.length} fetched models`
-                              : 'Fetch and show models'
-                          }
-                          disabled={!loaded || fetching}
-                          onClick={() => {
-                            setOcrModelMenuOpen(false)
-                            if (models.length > 0) {
-                              setModelMenuOpen((prev) => !prev)
-                            } else {
-                              void fetchModels()
-                            }
-                          }}
-                        >
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <polyline points="6 9 12 15 18 9" />
-                          </svg>
-                        </button>
-
-                        {modelMenuOpen && models.length > 0 && (
-                          <ul
-                            className="ai-model-dropdown-menu"
-                            role="listbox"
-                            aria-label="Available models"
-                          >
-                            {models.map((item) => {
-                              const selected = item === model.trim()
-                              return (
-                                <li key={item} role="option" aria-selected={selected}>
-                                  <button
-                                    type="button"
-                                    className={`ai-model-dropdown-option${selected ? ' selected' : ''}`}
-                                    onClick={() => {
-                                      setModel(item)
-                                      setModelMenuOpen(false)
-                                    }}
-                                  >
-                                    <span className="ai-model-dropdown-id">{item}</span>
-                                    {selected && (
-                                      <span className="ai-model-dropdown-check" aria-hidden="true">
-                                        ✓
-                                      </span>
-                                    )}
-                                  </button>
-                                </li>
-                              )
-                            })}
-                          </ul>
-                        )}
-                      </div>
-                      <p className="ai-provider-hint">
-                        {models.length > 0
-                          ? 'Click the dropdown to pick a fetched model, or type any model ID.'
-                          : 'Click Fetch models to load available models, or type a model ID.'}
-                      </p>
-                    </div>
-
-                    <div className="ai-provider-field">
-                      <label htmlFor="ai-provider-custom-ocr-model" className="ai-provider-label">
-                        OCR Vision model
-                        <span className="ai-provider-optional">optional</span>
-                      </label>
-                      <div className="ai-model-combobox" ref={ocrModelComboRef}>
-                        <input
-                          id="ai-provider-custom-ocr-model"
-                          value={customOcrModel}
-                          disabled={!loaded}
-                          autoComplete="off"
-                          spellCheck={false}
-                          placeholder="Same as active model (e.g. qwen2.5vl, gpt-4o-mini)"
-                          onFocus={() => {
-                            setModelMenuOpen(false)
-                            if (models.length > 0) setOcrModelMenuOpen(true)
-                          }}
-                          onChange={(event) => {
-                            setCustomOcrModel(event.target.value)
-                            if (models.length > 0) setOcrModelMenuOpen(true)
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className={`ai-model-dropdown-btn${ocrModelMenuOpen ? ' open' : ''}`}
-                          aria-label="Toggle OCR vision model list"
-                          title={
-                            models.length > 0
-                              ? `Choose from ${models.length} fetched models`
-                              : 'Fetch and show models'
-                          }
-                          disabled={!loaded || fetching}
-                          onClick={() => {
-                            setModelMenuOpen(false)
-                            if (models.length > 0) {
-                              setOcrModelMenuOpen((prev) => !prev)
-                            } else {
-                              void fetchModels()
-                            }
-                          }}
-                        >
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <polyline points="6 9 12 15 18 9" />
-                          </svg>
-                        </button>
-
-                        {ocrModelMenuOpen && models.length > 0 && (
-                          <ul
-                            className="ai-model-dropdown-menu"
-                            role="listbox"
-                            aria-label="Available OCR vision models"
-                          >
-                            <li role="option" aria-selected={customOcrModel.trim() === ''}>
-                              <button
-                                type="button"
-                                className={`ai-model-dropdown-option${customOcrModel.trim() === '' ? ' selected' : ''}`}
-                                onClick={() => {
-                                  setCustomOcrModel('')
-                                  setOcrModelMenuOpen(false)
-                                }}
-                              >
-                                <span className="ai-model-dropdown-id ai-model-dropdown-default">
-                                  Same as active model
-                                </span>
-                                {customOcrModel.trim() === '' && (
-                                  <span className="ai-model-dropdown-check" aria-hidden="true">
-                                    ✓
-                                  </span>
-                                )}
-                              </button>
-                            </li>
-                            {ocrModelOptions.map((item) => {
-                              const selected = item === customOcrModel.trim()
-                              const vision = isLikelyVisionModel('custom', item)
-                              return (
-                                <li key={item} role="option" aria-selected={selected}>
-                                  <button
-                                    type="button"
-                                    className={`ai-model-dropdown-option${selected ? ' selected' : ''}`}
-                                    onClick={() => {
-                                      setCustomOcrModel(item)
-                                      setOcrModelMenuOpen(false)
-                                    }}
-                                  >
-                                    <span className="ai-model-dropdown-id">{item}</span>
-                                    <span className="ai-model-dropdown-meta">
-                                      {vision && (
-                                        <span className="ai-model-vision-tag">Vision</span>
-                                      )}
-                                      {selected && (
-                                        <span
-                                          className="ai-model-dropdown-check"
-                                          aria-hidden="true"
-                                        >
-                                          ✓
-                                        </span>
-                                      )}
-                                    </span>
-                                  </button>
-                                </li>
-                              )
-                            })}
-                          </ul>
-                        )}
-                      </div>
-                      <p className="ai-provider-hint">
-                        Leave blank to use your active model, or choose a vision-capable model for
-                        AI OCR.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-
-            {activeSection === 'profile' && (
-              <div className="settings-section-body">
-                <div className="settings-section-intro">
-                  <h4>Profile</h4>
-                  <p>Your name and details for greetings, notes, and signatures.</p>
-                </div>
-
-                <div className="settings-grid-2">
-                  <div className="ai-provider-field">
-                    <label htmlFor="profile-display-name" className="ai-provider-label">
-                      Display Name
-                    </label>
-                    <input
-                      id="profile-display-name"
-                      type="text"
-                      value={prefs.profile.displayName}
-                      placeholder="e.g. Jhon"
-                      onChange={(e) => updateProfileField('displayName', e.target.value)}
-                    />
-                    <p className="ai-provider-hint">Shown in your Home greeting.</p>
-                  </div>
-
-                  <div className="ai-provider-field">
-                    <label htmlFor="profile-full-name" className="ai-provider-label">
-                      Full Name
-                    </label>
-                    <input
-                      id="profile-full-name"
-                      type="text"
-                      value={prefs.profile.fullName}
-                      placeholder="e.g. Jhon Doe"
-                      onChange={(e) => updateProfileField('fullName', e.target.value)}
-                    />
-                    <p className="ai-provider-hint">Used on signatures and PDF metadata.</p>
-                  </div>
-                </div>
-
-                <div className="settings-grid-2">
-                  <div className="ai-provider-field">
-                    <label htmlFor="profile-title" className="ai-provider-label">
-                      Role / Title <span className="ai-provider-optional">optional</span>
-                    </label>
-                    <input
-                      id="profile-title"
-                      type="text"
-                      value={prefs.profile.title}
-                      placeholder="e.g. Data Scientist"
-                      onChange={(e) => updateProfileField('title', e.target.value)}
-                    />
-                  </div>
-
-                  <div className="ai-provider-field">
-                    <label htmlFor="profile-org" className="ai-provider-label">
-                      Organization <span className="ai-provider-optional">optional</span>
-                    </label>
-                    <input
-                      id="profile-org"
-                      type="text"
-                      value={prefs.profile.organization}
-                      placeholder="e.g. ARA Ecosystem"
-                      onChange={(e) => updateProfileField('organization', e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="ai-provider-field">
-                  <label htmlFor="profile-email" className="ai-provider-label">
-                    Email <span className="ai-provider-optional">optional</span>
-                  </label>
-                  <input
-                    id="profile-email"
-                    type="email"
-                    value={prefs.profile.email}
-                    placeholder="jhon.doe@gmail.com"
-                    onChange={(e) => updateProfileField('email', e.target.value)}
-                  />
-                </div>
-
-                <label className="settings-toggle-row">
-                  <div>
-                    <div className="settings-toggle-title">Use as default PDF author</div>
-                    <div className="settings-toggle-desc">
-                      Pre-fill your name as author when saving PDFs.
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={prefs.profile.useAsDefaultAuthor}
-                    onChange={(e) => updateProfileField('useAsDefaultAuthor', e.target.checked)}
-                  />
-                </label>
-              </div>
-            )}
-
-            {activeSection === 'esign' && (
-              <div className="settings-section-body">
-                <div className="settings-section-header-row">
-                  <div>
-                    <h4>E-Sign</h4>
-                    <p>Save your signatures in any PDF.</p>
-                  </div>
-                  {!creatingSig && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      onClick={() => {
-                        setSigLabel(
-                          prefs.signatures.length === 0 ? 'Primary Signature' : 'Initials',
-                        )
-                        setCreatingSig(true)
-                      }}
-                    >
-                      + Add Signature
-                    </button>
-                  )}
-                </div>
-
-                {savedNotice && <div className="settings-inline-notice">{savedNotice}</div>}
-
-                {creatingSig ? (
-                  <div className="esign-creator-card">
-                    <div className="esign-creator-top">
-                      <div className="ai-provider-field" style={{ flex: 1 }}>
-                        <label htmlFor="esign-label-input" className="ai-provider-label">
-                          Signature Label
-                        </label>
-                        <input
-                          id="esign-label-input"
-                          type="text"
-                          value={sigLabel}
-                          placeholder="e.g. Primary Signature, Initials"
-                          onChange={(e) => setSigLabel(e.target.value)}
-                        />
-                      </div>
-                      <div className="esign-color-picker">
-                        <span className="ai-provider-label">Ink</span>
-                        <div className="esign-color-dots">
-                          {SIGN_COLORS.map((c, idx) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              className={`esign-color-dot${idx === sigColorIdx ? ' active' : ''}`}
-                              style={{ backgroundColor: c.hex }}
-                              title={c.label}
-                              aria-label={c.label}
-                              onClick={() => setSigColorIdx(idx)}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="esign-mode-tabs">
-                      <button
-                        type="button"
-                        className={`esign-mode-tab${sigMode === 'draw' ? ' active' : ''}`}
-                        onClick={() => setSigMode('draw')}
-                      >
-                        Draw
-                      </button>
-                      <button
-                        type="button"
-                        className={`esign-mode-tab${sigMode === 'type' ? ' active' : ''}`}
-                        onClick={() => setSigMode('type')}
-                      >
-                        Type
-                      </button>
-                      <button
-                        type="button"
-                        className={`esign-mode-tab${sigMode === 'image' ? ' active' : ''}`}
-                        onClick={() => setSigMode('image')}
-                      >
-                        Upload Image
-                      </button>
-                    </div>
-
-                    {sigMode === 'draw' && (
-                      <div className="esign-pad-wrap">
-                        <canvas
-                          ref={sigPadRef}
-                          className="esign-pad-canvas"
-                          width={SIGN_PAD_W}
-                          height={SIGN_PAD_H}
-                          onPointerDown={onPadDown}
-                          onPointerMove={onPadMove}
-                          onPointerUp={onPadUp}
-                          onPointerCancel={onPadUp}
-                        />
-                        <div className="esign-pad-baseline" />
-                        <button type="button" className="esign-pad-clear" onClick={clearSigPad}>
-                          Clear
-                        </button>
-                      </div>
-                    )}
-
-                    {sigMode === 'type' && (
-                      <div className="esign-type-wrap">
-                        <input
-                          type="text"
-                          className="esign-type-input"
-                          value={sigTyped}
-                          placeholder="Type your name or initials…"
-                          onChange={(e) => setSigTyped(e.target.value)}
-                        />
-                        <div className="esign-font-grid">
-                          {SIGN_FONTS.map((f, idx) => (
-                            <button
-                              key={f.id}
-                              type="button"
-                              className={`esign-font-card${idx === sigFontIdx ? ' active' : ''}`}
-                              style={{
-                                fontFamily: f.family,
-                                fontStyle: f.italic ? 'italic' : 'normal',
-                                color: activeColor.hex,
-                              }}
-                              onClick={() => setSigFontIdx(idx)}
-                            >
-                              {sigTyped.trim() || 'Signature'}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {sigMode === 'image' && (
-                      <div className="esign-upload-wrap">
-                        <input
-                          ref={sigFileRef}
-                          type="file"
-                          accept="image/*"
-                          style={{ display: 'none' }}
-                          onChange={(e) => void onPickSigImage(e)}
-                        />
-                        {processedUpload ? (
-                          <div
-                            className="esign-upload-box"
-                            onClick={() => sigFileRef.current?.click()}
-                          >
-                            <img src={processedUpload.url} alt="Uploaded signature" />
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="esign-upload-box empty"
-                            onClick={() => sigFileRef.current?.click()}
-                          >
-                            <span>Click to select a signature image (PNG / JPG)</span>
-                          </button>
-                        )}
-                        <label className="esign-bw-toggle">
-                          <input
-                            type="checkbox"
-                            checked={sigBw}
-                            onChange={(e) => setSigBw(e.target.checked)}
-                          />
-                          <span>Remove paper background &amp; apply selected ink color</span>
-                        </label>
-                      </div>
-                    )}
-
-                    <div className="esign-creator-actions">
-                      <button
-                        type="button"
-                        className="ai-provider-btn"
-                        onClick={() => setCreatingSig(false)}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        className="ai-provider-btn primary"
-                        disabled={!canSaveNewSig}
-                        onClick={() => void saveNewSignature()}
-                      >
-                        Save to Vault
-                      </button>
-                    </div>
-                  </div>
-                ) : prefs.signatures.length === 0 ? (
-                  <div className="esign-empty-card">
-                    <p>No saved signatures yet.</p>
-                    <span>
-                      Create a drawn, typed, or uploaded signature once and reuse it across all your
-                      PDF documents.
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => setCreatingSig(true)}
-                    >
-                      Create First Signature
-                    </button>
-                  </div>
-                ) : (
-                  <div className="esign-list">
-                    {prefs.signatures.map((sig) => (
-                      <div key={sig.id} className="esign-item-card">
-                        <div className="esign-item-preview">
-                          <SavedSignaturePreview sig={sig} />
-                        </div>
-                        <div className="esign-item-meta">
-                          <div className="esign-item-title-row">
-                            <span className="esign-item-label">{sig.label}</span>
-                            {sig.isDefault && <span className="esign-default-badge">Default</span>}
-                          </div>
-                          <span className="esign-item-sub">
-                            {sig.kind === 'strokes' ? 'Vector Ink Signature' : 'Stamp Signature'}
-                          </span>
-                        </div>
-                        <div className="esign-item-actions">
-                          {!sig.isDefault && (
-                            <button
-                              type="button"
-                              className="btn-ghost-sm"
-                              onClick={() => void setDefaultSignature(sig.id)}
-                            >
-                              Set Default
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="esign-delete-btn"
-                            title="Delete signature"
-                            aria-label={`Delete ${sig.label}`}
-                            onClick={() => void deleteSignature(sig.id)}
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {activeSection === 'general' && (
-              <div className="settings-section-body">
-                <div className="settings-section-intro">
-                  <h4>Preferences</h4>
-                  <p>Appearance and default reader behavior.</p>
-                </div>
-
-                <div className="ai-provider-field">
-                  <label className="ai-provider-label">Appearance Theme</label>
-                  <div className="settings-segmented">
-                    {(['light', 'dark', 'system'] as UiTheme[]).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className={`settings-seg-btn${themePref === mode ? ' active' : ''}`}
-                        onClick={() => void handleThemeChange(mode)}
-                      >
-                        {mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'System'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="settings-grid-2">
-                  <div className="ai-provider-field">
-                    <label htmlFor="pref-default-zoom" className="ai-provider-label">
-                      Default PDF Zoom
-                    </label>
-                    <select
-                      id="pref-default-zoom"
-                      value={prefs.defaultZoom}
-                      onChange={(e) =>
-                        setPrefs((prev) => ({
-                          ...prev,
-                          defaultZoom: e.target.value as ReaderPreferences['defaultZoom'],
-                        }))
-                      }
-                    >
-                      <option value="fit-width">Fit Page Width</option>
-                      <option value="fit-page">Fit Whole Page</option>
-                      <option value="100">100% Actual Size</option>
-                      <option value="125">125% Comfortable Read</option>
-                    </select>
-                  </div>
-
-                  <div className="ai-provider-field">
-                    <label htmlFor="pref-default-sidebar" className="ai-provider-label">
-                      Default Left Panel
-                    </label>
-                    <select
-                      id="pref-default-sidebar"
-                      value={prefs.defaultSidebar}
-                      onChange={(e) =>
-                        setPrefs((prev) => ({
-                          ...prev,
-                          defaultSidebar: e.target.value as ReaderPreferences['defaultSidebar'],
-                        }))
-                      }
-                    >
-                      <option value="none">Collapsed (Maximum Canvas)</option>
-                      <option value="thumbs">Page Thumbnails</option>
-                      <option value="outline">Document Outline (Bookmarks)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <label className="settings-toggle-row">
-                  <div>
-                    <div className="settings-toggle-title">
-                      Auto-save PDF annotations &amp; forms
-                    </div>
-                    <div className="settings-toggle-desc">
-                      Auto-save starts only after you explicitly save the PDF once. After that,
-                      edits are written back to the open file on blur or periodically.
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={prefs.autosave}
-                    onChange={(e) => setPrefs((prev) => ({ ...prev, autosave: e.target.checked }))}
-                  />
-                </label>
-
-                <label className="settings-toggle-row">
-                  <div>
-                    <div className="settings-toggle-title">
-                      Adaptive AI recommendations on document open
-                    </div>
-                    <div className="settings-toggle-desc">
-                      When enabled, opening a PDF while AI is connected sends its filename, page
-                      count, up to 10 outline titles, and up to 1,200 characters from the first 3
-                      pages to your configured AI provider for tailored prompts. This is separate
-                      from chat messages you choose to send.
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    disabled={!loaded}
-                    checked={
-                      prefs.aiAutoSuggestionsConsentVersion === 1 &&
-                      prefs.aiAutoSuggestions === true
-                    }
-                    onChange={(e) => {
-                      const next = {
-                        ...prefs,
-                        aiAutoSuggestions: e.target.checked,
-                        aiAutoSuggestionsConsentVersion: 1 as const,
-                        aiAutoSuggestionsConsentAction: true,
-                      }
-                      setError('')
-                      void persistPrefs(next).catch((err: unknown) => setError(errorText(err)))
-                    }}
-                  />
-                </label>
-
-                <div className="settings-maintenance-row">
-                  <div>
-                    <div className="settings-toggle-title">Application Updates</div>
-                    <div className="settings-toggle-desc">
-                      Check GitHub Releases for a newer version of ARAReader.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-ghost-sm"
-                    onClick={() => {
-                      void window.reader.checkForUpdates()
-                      setSavedNotice('Checking for updates in the background…')
-                      setTimeout(() => setSavedNotice(''), 2500)
-                    }}
-                  >
-                    Check for Updates
-                  </button>
-                </div>
-                {savedNotice && <div className="settings-inline-notice">{savedNotice}</div>}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {error && (
-          <div className="ai-provider-error" role="alert">
-            <AlertIcon />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div className="ai-provider-actions">
-          <button type="button" className="ai-provider-btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="ai-provider-btn primary"
-            onClick={() => void saveAll()}
-            disabled={!loaded || saving}
-          >
-            {saving ? 'Saving…' : 'Save Changes'}
-          </button>
-        </div>
-      </div>
+      {dialog}
     </div>
   )
 }

@@ -166,6 +166,10 @@ export class TabManager {
     }))
   }
 
+  isHomeActive(): boolean {
+    return this.activeId === HOME_ID
+  }
+
   openHomeTab(): void {
     this.activateTab(HOME_ID)
   }

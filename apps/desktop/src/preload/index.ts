@@ -109,6 +109,13 @@ const homeApi: HomeApi = {
     ipcRenderer.on(HOME_CHANNELS.preferencesChanged, listener)
     return () => ipcRenderer.removeListener(HOME_CHANNELS.preferencesChanged, listener)
   },
+  onThemeChanged(handler) {
+    const listener = (_event: IpcRendererEvent, theme: unknown) => {
+      if (theme === 'light' || theme === 'dark' || theme === 'system') handler(theme)
+    }
+    ipcRenderer.on(HOME_CHANNELS.themeChanged, listener)
+    return () => ipcRenderer.removeListener(HOME_CHANNELS.themeChanged, listener)
+  },
   async getAppVersion() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getAppVersion)
     return typeof result === 'string' ? result : ''

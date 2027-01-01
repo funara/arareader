@@ -3306,7 +3306,7 @@ textarea {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 6px;
+  border-radius: 999px;
   background: transparent;
   color: var(--text-dim);
   cursor: pointer;
@@ -3316,9 +3316,15 @@ textarea {
     color 100ms ease;
 }
 
-.ai-attach-btn:hover {
+.ai-attach-btn:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text);
+}
+
+.ai-attach-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
 }
 
 .ai-attach-notice {

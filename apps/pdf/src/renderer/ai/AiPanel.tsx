@@ -257,7 +257,7 @@ export function AiPanel({
   freshOnOpen?: boolean
 }): ReactElement {
   const { lang, t } = useI18n()
-  const { isReady } = useAiReady({
+  const { isReady, activeModel } = useAiReady({
     // The preload methods are stable; wrapping them in a new arrow here made
     // useAiReady re-read settings over IPC on every streamed token render.
     getAiSettings: window.pdfApi?.getAiSettings,
@@ -2164,11 +2164,7 @@ export function AiPanel({
                       id: item.id,
                       icon:
                         idx === 0 ? (
-                          suggestions.length > 0 && !scanningContext ? (
-                            <IconSparkles size={15} />
-                          ) : (
-                            <IconFileText size={15} />
-                          )
+                          <IconFileText size={15} />
                         ) : idx === 1 ? (
                           <IconBulb size={15} />
                         ) : (
@@ -2260,7 +2256,9 @@ export function AiPanel({
                         </div>
                       )}
                       {!entry.streaming && displayText && (
-                        <div className={`ai-msg-actions${copiedIdx === i ? ' has-active' : ''}`}>
+                        <div
+                          className={`ai-msg-actions${isLast ? ' is-latest' : ''}${copiedIdx === i ? ' has-active' : ''}`}
+                        >
                           <button
                             type="button"
                             className={`ai-msg-action-btn${copiedIdx === i ? ' copied' : ''}`}
@@ -2380,14 +2378,28 @@ export function AiPanel({
             )
           }
           footerStart={
-            <button
-              className="ai-attach-btn"
-              onClick={() => void pickAttachments()}
-              title="Attach a file"
-              aria-label="Attach a file"
-            >
-              <IconAttach size={18} />
-            </button>
+            <>
+              <button
+                type="button"
+                className="ai-attach-btn"
+                disabled={!isReady || busy}
+                onClick={() => void pickAttachments()}
+                title="Attach a file"
+                aria-label="Attach a file"
+              >
+                <IconAttach size={16} />
+              </button>
+              {isReady && activeModel && (
+                <button
+                  type="button"
+                  className="ai-model-chip"
+                  onClick={() => void window.pdfApi?.configureAi?.()}
+                  title={activeModel}
+                >
+                  <span className="ai-model-chip-label">{activeModel}</span>
+                </button>
+              )}
+            </>
           }
           onChange={setPrompt}
           onSend={() => send(prompt)}

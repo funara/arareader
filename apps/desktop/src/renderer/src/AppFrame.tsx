@@ -32,6 +32,20 @@ export function AppFrame({ initialTheme }: { initialTheme: UiTheme }) {
     return () => window.removeEventListener('arareader-theme-changed', onThemeChanged)
   }, [])
 
+  useEffect(() => {
+    if (!window.reader.onThemeChanged) return
+    return window.reader.onThemeChanged((next) => {
+      setTheme(next)
+      const resolved =
+        next === 'system'
+          ? window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+          : next
+      document.documentElement.setAttribute('data-theme', resolved)
+    })
+  }, [])
+
   const isDarkTheme = theme === 'dark' || (theme === 'system' && systemDark)
 
   const changeTheme = (next: UiTheme) => {

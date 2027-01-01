@@ -82,4 +82,14 @@ describe('Read mode fullscreen transitions', () => {
     expect(win.requests).toEqual([true])
     expect(manager.hasClosingTabs()).toBe(false)
   })
+
+  it('tracks whether Home is the active tab via isHomeActive', () => {
+    const win = new DelayedWindow()
+    const manager = new TabManager(win as unknown as BrowserWindow, () => {})
+    expect(manager.isHomeActive()).toBe(true)
+    manager.openPdfTab('fourth.pdf')
+    expect(manager.isHomeActive()).toBe(false)
+    manager.openHomeTab()
+    expect(manager.isHomeActive()).toBe(true)
+  })
 })

@@ -11,7 +11,7 @@ import {
   shell,
   webContents,
 } from 'electron'
-import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron'
+import type { IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
 import {
   appMenuLabels,
   atomicWriteFile,
@@ -312,7 +312,70 @@ function broadcast(channel: string, payload: unknown): void {
 // ---- window + tabs ----
 
 let mainWindow: BrowserWindow | null = null
+let settingsWindow: BrowserWindow | null = null
 let tabManager: TabManager | null = null
+
+function isHostWebContents(wc: WebContents): boolean {
+  return wc === mainWindow?.webContents || wc === settingsWindow?.webContents
+}
+
+function openSettingsWindow(section: 'profile' | 'ai' | 'esign' | 'general' = 'ai'): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.focus()
+    return
+  }
+  const parentBounds = mainWindow.getBounds()
+  const width = 760
+  const height = 580
+  const x = Math.round(parentBounds.x + (parentBounds.width - width) / 2)
+  const y = Math.round(parentBounds.y + (parentBounds.height - height) / 2)
+  const win = new BrowserWindow({
+    width,
+    height,
+    x,
+    y,
+    parent: mainWindow,
+    modal: true,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    show: false,
+    title: 'Settings',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1f' : '#ffffff',
+    ...(existsSync(APP_ICON_PATH) ? { icon: APP_ICON_PATH } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+  settingsWindow = win
+  win.setMenuBarVisibility(false)
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const safeUrl = safeExternalUrl(url)
+    if (safeUrl) void shell.openExternal(safeUrl)
+    return { action: 'deny' }
+  })
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) win.show()
+  })
+  win.on('closed', () => {
+    if (settingsWindow === win) settingsWindow = null
+  })
+  if (process.env.ELECTRON_RENDERER_URL) {
+    const url = new URL(process.env.ELECTRON_RENDERER_URL)
+    url.searchParams.set('modal', 'settings')
+    url.searchParams.set('section', section)
+    void win.loadURL(url.toString())
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'), {
+      query: { modal: 'settings', section },
+    })
+  }
+}
 
 async function pathExists(path: string): Promise<boolean> {
   try {
@@ -589,7 +652,7 @@ function stringPaths(value: unknown): string[] {
 
 function registerHomeIpc(): void {
   const requireHostSender = (event: IpcMainInvokeEvent): void => {
-    if (event.sender !== mainWindow?.webContents) {
+    if (!isHostWebContents(event.sender)) {
       throw new Error('Forbidden: host-only channel')
     }
   }
@@ -637,10 +700,13 @@ function registerHomeIpc(): void {
     cachedTheme = theme
     nativeTheme.themeSource = theme
     await writeAppSetting(APP_SETTINGS_PATH(), 'theme', theme)
+    for (const win of [mainWindow, settingsWindow]) {
+      if (win && !win.isDestroyed()) win.webContents.send(HOME_CHANNELS.themeChanged, theme)
+    }
   })
   ipcMain.handle(HOME_CHANNELS.getPreferences, () => readPreferences())
   ipcMain.handle(HOME_CHANNELS.setPreferences, (event: IpcMainInvokeEvent, prefs: unknown) =>
-    writePreferences(prefs, event.sender === mainWindow?.webContents),
+    writePreferences(prefs, isHostWebContents(event.sender)),
   )
   ipcMain.handle(HOME_CHANNELS.getAppVersion, () => app.getVersion())
   ipcMain.handle(HOME_CHANNELS.getUpdateState, () => getAppUpdateState())
@@ -793,13 +859,16 @@ registerWindowIpc()
 // one registration serves the home screen and every PDF view.
 registerAiBridge({
   getHostWindow: () => mainWindow,
+  isHostWebContents,
   isPdfPathGranted,
-  // A PDF view's unconfigured card: bring Home forward and let it open the
-  // provider dialog (the host renderer owns the only provider UI).
+  // A PDF view's configure trigger: open Settings directly over the active PDF
+  // tab in a host-owned modal window instead of kicking the user back to Home.
   onConfigure: () => {
-    tabManager?.openHomeTab()
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    if (tabManager?.isHomeActive()) {
       mainWindow.webContents.send(AI_CHANNELS.configureRequest)
+    } else {
+      openSettingsWindow('ai')
     }
   },
 })
